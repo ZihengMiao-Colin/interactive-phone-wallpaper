@@ -6,6 +6,14 @@ build/
 # 本机 SDK 路径
 local.properties
 
+# 正式版签名：密钥和密码绝不进仓库（格式见 keystore.properties.example）
+keystore.properties
+*.jks
+*.keystore
+
+# 准备上传到 GitHub Release 的安装包
+dist/
+
 # IDE
 .idea/
 *.iml

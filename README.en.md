@@ -22,7 +22,18 @@ The Windows version lives in [interactive-desktop-wallpaper](https://github.com/
 
 - Android 7.0 (API 24) or later with OpenGL ES 2.0; works without a gyroscope (it just won't react to tilting).
 - Android System WebView 111 or later (needed by the UI styles; WebView updates itself through the app store).
-- Tested on a Xiaomi 24129PN74C, Android 16 (HyperOS), WebView 156. Other brands use standard Android APIs but have not been tested.
+- Android only: iPhones don't allow third-party live wallpapers.
+- Tested on a Xiaomi 24129PN74C, Android 16 (HyperOS), WebView 157. Other brands use standard Android APIs but have not been tested.
+
+## Install
+
+1. On your phone, open this repository's [Releases](https://github.com/ZihengMiao-Colin/interactive-phone-wallpaper/releases) page and download the latest `Kirie-<version>.apk` (about 140 MB).
+2. Open the downloaded file to install it. The first time you install an app that isn't from an app store, the system asks you to allow your browser / file manager to install unknown apps; turn that on, go back and continue.
+3. "Kirie 壁纸" now appears on your home screen; see "Usage" below.
+
+- **Xiaomi / HyperOS**: with "Pure mode" on, packages not downloaded from the app store are blocked; choose to continue installing in the prompt, or turn Pure mode off for a moment. The security-scan prompt before installing can also be continued.
+- **Updating**: install the new version over the old one; your settings and images are kept.
+- The package is not in an app store and has not been checked by phone makers, so these prompts are expected.
 
 ## Building
 
@@ -45,6 +56,26 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 ```
 
 You can also open the project in Android Studio and run it from there.
+
+### Release build
+
+The release build is shrunk, ships only the arm64 and 32-bit arm libraries, and must be signed with your own key.
+
+1. **Create a signing key** (once; every later version is signed with it. Back up the key file and passwords — if they are lost, users can't update in place):
+
+```bash
+keytool -genkeypair -v -keystore C:/Users/<you>/kirie-keys/kirie-release.jks -alias kirie -keyalg RSA -keysize 4096 -validity 36500
+```
+
+2. Copy `keystore.properties.example` to `keystore.properties` and fill in the key file path and passwords (this file is not committed).
+3. Bump `versionCode` (by 1 each time) and `versionName` in `app/build.gradle.kts`, then:
+
+```bash
+./gradlew assembleRelease
+```
+
+   The APK is at `app/build/outputs/apk/release/app-release.apk`. The build stops with an error if the model is missing.
+4. To try the release build on a phone before you have the real key, use `./gradlew assembleRelease -PdebugSignRelease`: it is signed with the debug key, installs over a debug build, but must not be published.
 
 ## Usage
 

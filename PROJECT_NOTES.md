@@ -1,6 +1,6 @@
 # Kirie 壁纸 · Android 版 — 项目笔记
 
-> 最近更新：2026-11-24（方舟风格界面、夜间 / 日间主题、改名 Kirie 壁纸、K 字图标，见 §5.3）
+> 最近更新：2026-11-28（1.2.0 发布准备：正式版签名、去掉 x86 库、发布步骤，见 §7）
 > 用途：后续开发的"地图"。改动代码后请顺手更新本文件。
 > 桌面版：`C:\Users\24418\Desktop\2\壁纸`（Electron，Kirie 壁纸），很多算法和界面从那边移植过来，见 §3。
 
@@ -18,7 +18,7 @@ Kirie 壁纸（和桌面版同名，Kirie 是日语"切り絵"，剪纸画）的
 | 深度模型 | Depth Anything V2 Small fp32，就是桌面根目录的 `depth_anything_v2_small_ir9.onnx`，复制到 `app/src/main/assets/models/depth_anything_v2_small.onnx`（约 100MB，不进 git） |
 | 测试 | JVM 单元测试（JUnit 4）：`./gradlew testDebugUnitTest` |
 
-- 构建：`./gradlew assembleDebug`，APK 在 `app/build/outputs/apk/debug/`。装到手机：`adb install -r app/build/outputs/apk/debug/app-debug.apk`。
+- 构建：`./gradlew assembleDebug`，APK 在 `app/build/outputs/apk/debug/`。装到手机：`adb install -r app/build/outputs/apk/debug/app-debug.apk`。正式版和发布见 §7。
 - 停帧检查：调试版壁纸每秒往 logcat 打一次帧数，`adb logcat -s "[WallpaperJS]"`，手机放平几秒后应为 `fps=0`。
 - **浏览器开发预览**（没有手机也能看界面和渲染）：`.claude/launch.json` 里的 `phone-dev`（用桌面项目 venv 的 Python 在仓库根目录起 `http.server 8766`），打开
   - 主界面：`http://localhost:8766/app/src/main/assets/app/app.html`（手机视口看）
@@ -136,10 +136,24 @@ docs/superpowers/                设计文档和实施计划
 ## 6. 已知但没做
 
 - 模型在 assets 和 `filesDir/models/` 各存一份（每次初始化还会重新复制），首次生成慢、多占约 100MB。
-- `assets/app/transformers.min.js`（约 900KB）没有被引用，可以删。
 - 默认视差强度 10、去抖阈值 0.01、桌面滑动偏移权重 0.33 是按桌面和推算定的，真机手感不对再调。
 - 审查时记下、没修的小问题：`SensorHelper.start()` 不重置去抖基准（壁纸页重新加载后手机静止时画面停在中间，动一下就好）；`CoreEngine.load` 没有序号保护（极快连续换图可能显示旧图）；`resizeRgb8` 多复制一份 RGB；缺少后处理随机输入的桌面逐值对照测试；`wallpaper_render.js` 的 `setupTouchFallback` 是死代码；回前台时即使引擎还在也会重新上传纹理；裁剪框四角看起来能拖其实不能。
 - 旧代码就有、这轮没碰：选图在主线程复制（云端大图可能卡顿）；不支持 HEIC；没有处理 WebView 渲染进程崩溃（`onRenderProcessGone`）。
 - 启动图标只有 `mipmap-anydpi-v26`（自适应图标），minSdk 24，Android 7.x 的手机上没有对应图标（一直如此）。
 - 界面样式要求 WebView 111+（`color-mix()`、`:has()`），更老的 WebView 上部分底色和标签会变透明。
 - 悬浮窗权限相关的旧代码（`SYSTEM_ALERT_WINDOW`、`requestOverlayPermission`）界面上没有入口，没动。
+
+## 7. 发布
+
+安装包放在本仓库的 GitHub Release，用户在手机浏览器里下载 `Kirie-<版本>.apk` 安装（和桌面版一样走 GitHub，不上应用商店）。
+
+- **签名**：正式版用用户自己的密钥（`keytool` 建的 `.jks`，别名 `kirie`），路径和密码写在仓库根目录的 `keystore.properties`（不进 git，格式见 `keystore.properties.example`）。**密钥和密码丢了，用户就没法覆盖升级**（只能卸载重装，设置和图片会丢），要备份。没有 `keystore.properties` 时正式版不签名，不会悄悄用调试密钥。
+- **调试版和正式版签名不同**：装过调试版的手机要先卸载才能装正式版（反过来也一样）。
+- **先试正式版**：`./gradlew assembleRelease -PdebugSignRelease` 用调试密钥签，能覆盖安装调试版、不丢数据，用来在真机上测 R8 压缩后的包；这个包不能发布。
+- **包的大小**：只带 `arm64-v8a` 和 `armeabi-v7a`（`ndk.abiFilters`），不带 x86 / x86_64（ONNX Runtime 每份约 18MB）。1.2.0 约 137MB，其中模型 101MB。装好后模型还会复制一份到 `filesDir`（见 §6），总共占约 300MB。
+- **正式版缺模型会直接报错**（`preReleaseBuild` 前检查 `assets/models/depth_anything_v2_small.onnx`）。
+- **步骤**：
+  1. `app/build.gradle.kts` 改 `versionCode`（每次加 1）和 `versionName`；README、本文件里提到的版本号跟着改。
+  2. `./gradlew testDebugUnitTest assembleRelease`，把 `app/build/outputs/apk/release/app-release.apk` 复制成 `dist/Kirie-<版本>.apk`（`dist/` 不进 git）。
+  3. 装到手机上走一遍：选图、裁剪、生成深度图、应用壁纸、设成桌面壁纸、切主题。
+  4. 合并到 `main`、推送，打 tag `v<版本>`，`gh release create v<版本> dist/Kirie-<版本>.apk --title "Kirie 壁纸（安卓）v<版本>" --notes-file <说明>`。说明的格式照桌面版 Release：开头一句介绍、更新内容、功能、安装（含"允许安装未知应用"和小米纯净模式）、系统要求。

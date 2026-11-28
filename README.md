@@ -22,7 +22,18 @@ Kirie（日语"切り絵"，剪纸画）是安卓手机上的伪 3D 视差动态
 
 - Android 7.0（API 24）及以上，支持 OpenGL ES 2.0；没有陀螺仪也能用（只是不会随倾斜动）。
 - Android System WebView 111 及以上（界面样式要用；WebView 会跟着应用商店自动更新）。
-- 实测机型：小米 24129PN74C，Android 16（澎湃 OS），WebView 156。其他品牌按安卓标准接口实现，没有实测。
+- 只有安卓版：iPhone 不允许第三方应用做动态壁纸。
+- 实测机型：小米 24129PN74C，Android 16（澎湃 OS），WebView 157。其他品牌按安卓标准接口实现，没有实测。
+
+## 安装
+
+1. 在手机浏览器里打开本仓库的 [Releases](https://github.com/ZihengMiao-Colin/interactive-phone-wallpaper/releases) 页面，下载最新的 `Kirie-<版本>.apk`（约 140MB）。
+2. 下载完点开安装。第一次安装不是从应用商店来的应用时，系统会提示"允许 浏览器 / 文件管理 安装未知应用"，打开开关后返回继续安装。
+3. 装好后桌面上出现"Kirie 壁纸"，用法见下面的"使用"。
+
+- **小米 / 澎湃 OS**：开着"纯净模式"时会拦下不是从应用商店下载的安装包，按提示选择继续安装，或者暂时关掉纯净模式；安装前的安全检测提示也可以继续安装。
+- **升级**：直接安装新版本覆盖旧版本，设置和图片都会保留。
+- 安装包没有上架应用商店，也没有经过手机厂商的检测，所以会有上面这些提示，这是正常的。
 
 ## 构建
 
@@ -45,6 +56,26 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 ```
 
 也可以直接用 Android Studio 打开项目运行。
+
+### 正式版（发布用）
+
+正式版会做代码压缩，只带 arm64 和 32 位 arm 两种处理器的库，要用自己的密钥签名。
+
+1. **建签名密钥**（只建一次，以后每个版本都用它；密钥文件和密码一定要备份，丢了用户就没法直接升级）：
+
+```bash
+keytool -genkeypair -v -keystore C:/Users/<你的用户名>/kirie-keys/kirie-release.jks -alias kirie -keyalg RSA -keysize 4096 -validity 36500
+```
+
+2. 把 `keystore.properties.example` 复制成 `keystore.properties`，填上密钥文件的路径和密码（这个文件不进仓库）。
+3. 改 `app/build.gradle.kts` 里的 `versionCode`（每次加 1）和 `versionName`，然后：
+
+```bash
+./gradlew assembleRelease
+```
+
+   安装包在 `app/build/outputs/apk/release/app-release.apk`。缺模型时会直接报错。
+4. 还没有正式密钥、想先在手机上试正式版时，用 `./gradlew assembleRelease -PdebugSignRelease`：用调试密钥签，能覆盖安装调试版，但不能拿去发布。
 
 ## 使用
 
