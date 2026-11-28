@@ -147,6 +147,8 @@ docs/superpowers/                设计文档和实施计划
 
 安装包放在本仓库的 GitHub Release，用户在手机浏览器里下载 `Kirie-<版本>.apk` 安装（和桌面版一样走 GitHub，不上应用商店）。
 
+**已发布**：v1.2.0（2026-11-28，安卓版第一次发布，tag 指向 `470a3b2`，`Kirie-1.2.0.apk` 136,898,185 字节，SHA-256 `799ea6c5…7e612b0`）。正式签名的包在小米 24129PN74C 上卸载旧版后全新安装测过：选图裁剪、生成深度图、调参数、设成桌面壁纸都正常。说明的原稿在本机 `dist/release-notes-1.2.0.md`（不进 git，发布页上有全文）。
+
 - **签名**：正式版用用户自己的密钥（`keytool` 建的 `.jks`，别名 `kirie`），路径和密码写在仓库根目录的 `keystore.properties`（不进 git，格式见 `keystore.properties.example`）。**密钥和密码丢了，用户就没法覆盖升级**（只能卸载重装，设置和图片会丢），要备份。没有 `keystore.properties` 时正式版不签名，不会悄悄用调试密钥。
 - **调试版和正式版签名不同**：装过调试版的手机要先卸载才能装正式版（反过来也一样）。
 - **先试正式版**：`./gradlew assembleRelease -PdebugSignRelease` 用调试密钥签，能覆盖安装调试版、不丢数据，用来在真机上测 R8 压缩后的包；这个包开着 WebView 远程调试（`BuildConfig.WEBVIEW_DEBUG`，可以用 DevTools 协议操作页面），不能发布。正式密钥签的包关着远程调试。1.2.0 用它在小米 24129PN74C 上测过：页面和桥接、生成深度图（ONNX，约 2 秒）、切主题、预览渲染都正常。
