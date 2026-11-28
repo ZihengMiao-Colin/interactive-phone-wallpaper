@@ -56,9 +56,12 @@ android {
                 releaseKeyProps != null -> signingConfigs.getByName("release")
                 else -> null
             }
+            // 主界面 WebView 能不能用电脑 Chrome 远程调试：只给 -PdebugSignRelease 的自测包开，发布的包关着
+            buildConfigField("boolean", "WEBVIEW_DEBUG", project.hasProperty("debugSignRelease").toString())
         }
         debug {
             isMinifyEnabled = false
+            buildConfigField("boolean", "WEBVIEW_DEBUG", "true")
         }
     }
 

@@ -91,8 +91,8 @@ class MainActivity : AppCompatActivity() {
         appBridge = AppBridge(this, webView)
         webView.addJavascriptInterface(appBridge, "AppBridge")
 
-        // 开发者调试
-        if (BuildConfig.DEBUG) {
+        // 开发者调试：调试版和 -PdebugSignRelease 的自测包能用电脑 Chrome 远程调试（chrome://inspect）
+        if (BuildConfig.WEBVIEW_DEBUG) {
             WebView.setWebContentsDebuggingEnabled(true)
         }
 

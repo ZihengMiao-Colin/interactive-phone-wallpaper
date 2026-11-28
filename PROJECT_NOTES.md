@@ -149,7 +149,7 @@ docs/superpowers/                设计文档和实施计划
 
 - **签名**：正式版用用户自己的密钥（`keytool` 建的 `.jks`，别名 `kirie`），路径和密码写在仓库根目录的 `keystore.properties`（不进 git，格式见 `keystore.properties.example`）。**密钥和密码丢了，用户就没法覆盖升级**（只能卸载重装，设置和图片会丢），要备份。没有 `keystore.properties` 时正式版不签名，不会悄悄用调试密钥。
 - **调试版和正式版签名不同**：装过调试版的手机要先卸载才能装正式版（反过来也一样）。
-- **先试正式版**：`./gradlew assembleRelease -PdebugSignRelease` 用调试密钥签，能覆盖安装调试版、不丢数据，用来在真机上测 R8 压缩后的包；这个包不能发布。
+- **先试正式版**：`./gradlew assembleRelease -PdebugSignRelease` 用调试密钥签，能覆盖安装调试版、不丢数据，用来在真机上测 R8 压缩后的包；这个包开着 WebView 远程调试（`BuildConfig.WEBVIEW_DEBUG`，可以用 DevTools 协议操作页面），不能发布。正式密钥签的包关着远程调试。1.2.0 用它在小米 24129PN74C 上测过：页面和桥接、生成深度图（ONNX，约 2 秒）、切主题、预览渲染都正常。
 - **包的大小**：只带 `arm64-v8a` 和 `armeabi-v7a`（`ndk.abiFilters`），不带 x86 / x86_64（ONNX Runtime 每份约 18MB）。1.2.0 约 137MB，其中模型 101MB。装好后模型还会复制一份到 `filesDir`（见 §6），总共占约 300MB。
 - **正式版缺模型会直接报错**（`preReleaseBuild` 前检查 `assets/models/depth_anything_v2_small.onnx`）。
 - **步骤**：
