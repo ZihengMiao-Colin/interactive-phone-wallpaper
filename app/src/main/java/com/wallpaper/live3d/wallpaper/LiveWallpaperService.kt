@@ -13,7 +13,6 @@ import android.os.Looper
 import android.service.wallpaper.WallpaperService
 import android.util.DisplayMetrics
 import android.view.Display
-import android.view.MotionEvent
 import android.view.SurfaceHolder
 import android.view.View
 import android.webkit.WebView
@@ -91,7 +90,8 @@ class LiveWallpaperService : WallpaperService() {
         override fun onCreate(surfaceHolder: SurfaceHolder) {
             super.onCreate(surfaceHolder)
 
-            setTouchEventsEnabled(true)
+            // 不开触摸事件（默认关）：壁纸只跟陀螺仪和桌面左右滑页走，
+            // 以前把手指位置当倾斜推给画面，桌面上点图标、点空白处壁纸都会跳。
             surfaceHolder.setFormat(PixelFormat.RGBA_8888)
             // 不调用 setFixedSize — 使用实际屏幕尺寸
 
@@ -181,21 +181,6 @@ class LiveWallpaperService : WallpaperService() {
         ) {
             super.onOffsetsChanged(xOffset, yOffset, xStep, yStep, xPixels, yPixels)
             pushToJs("if(window.CoreEngine) CoreEngine.setDesktopOffset($xOffset);")
-        }
-
-        // ==================== 触摸事件 (降级输入) ====================
-
-        override fun onTouchEvent(event: MotionEvent) {
-            super.onTouchEvent(event)
-            if (event.action == MotionEvent.ACTION_MOVE || event.action == MotionEvent.ACTION_DOWN) {
-                val wv = webView ?: return
-                val normX = (event.x / (wv.width.coerceAtLeast(1))).toFloat() * 2f - 1f
-                val normY = (event.y / (wv.height.coerceAtLeast(1))).toFloat() * 2f - 1f
-                pushToJs("CoreEngine.setSensorTarget($normX,$normY);")
-            } else if (event.action == MotionEvent.ACTION_UP || event.action == MotionEvent.ACTION_CANCEL) {
-                // 松手后回到当前陀螺仪的位置（去抖后陀螺仪可能很久不推新值，不能等它）
-                sensorHelper?.pushLatest()
-            }
         }
 
         // ==================== VirtualDisplay 管理 ====================

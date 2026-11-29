@@ -9,7 +9,7 @@
  *   2. 接收原生 SensorManager (evaluateJavascript) 推送的倾斜数据
  *   3. 接收 onOffsetsChanged 桌面滑动偏移
  *   4. 处理生命周期回调 (pause/resume)
- *   5. 触摸降级 (touchmove → CoreEngine.setSensorTarget)
+ *   壁纸不跟手指：桌面上点图标、点空白处画面都不动。
  *
  * 启动流程:
  *   - 页面加载时: 从 AndroidBridge 读取配置参数 (视差强度等)
@@ -57,22 +57,6 @@
             + ' (深度图: ' + (currentDepthFile || '无') + ')');
     }
 
-    // ==================== 触摸降级 ====================
-
-    function setupTouchFallback() {
-        window.addEventListener('touchmove', function(e) {
-            e.preventDefault();
-            var touch = e.touches[0];
-            var x = (touch.clientX / window.innerWidth) * 2 - 1;
-            var y = (touch.clientY / window.innerHeight) * 2 - 1;
-            CoreEngine.setSensorTarget(x, y);
-        }, { passive: false });
-
-        window.addEventListener('touchend', function() {
-            CoreEngine.setSensorTarget(0, 0);
-        });
-    }
-
     // ==================== 壁纸初始化 (由 Kotlin onPageFinished 调用) ====================
 
     /**
@@ -97,8 +81,6 @@
             console.log('[Wallpaper] 渲染引擎就绪');
 
             // 设置监听器 (仅首次 init 需要)
-            setupTouchFallback();
-
             window.addEventListener('resize', function() {
                 CoreEngine.resize();
             });
@@ -117,7 +99,6 @@
                 console.warn('[Wallpaper] 重试: 使用灰色占位深度图');
                 CoreEngine.init(bgUrl, null, 'wallpaper').then(function() {
                     isInitialized = true;
-                    setupTouchFallback();
                     window.addEventListener('resize', function() {
                         CoreEngine.resize();
                     });
