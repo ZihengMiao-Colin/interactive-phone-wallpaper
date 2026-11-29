@@ -26,9 +26,6 @@ class SensorHelper(context: Context, private val config: ConfigManager) {
     private val sensorManager = context.getSystemService(Context.SENSOR_SERVICE) as SensorManager
     private var callback: ((Float, Float) -> Unit)? = null
     private val debouncer = TiltDebouncer(TILT_PUSH_THRESHOLD)
-
-    /** 最近一次算出的倾斜（不管有没有推送） */
-    private var latest: FloatArray? = null
     private var lastSendTime = 0L
 
     companion object {
@@ -50,16 +47,6 @@ class SensorHelper(context: Context, private val config: ConfigManager) {
         callback = null
     }
 
-    /**
-     * 不管去抖，直接把最近一次的倾斜（没有就是 0,0）推给回调。
-     * 用在桌面上手指松开时：不补推的话，画面会停在手指最后的位置，直到手机明显动一下。
-     */
-    fun pushLatest() {
-        val (x, y) = latest ?: floatArrayOf(0f, 0f)
-        debouncer.reset(x, y)
-        callback?.invoke(x, y)
-    }
-
     private val sensorListener = object : SensorEventListener {
         override fun onSensorChanged(event: SensorEvent) {
             val now = SystemClock.elapsedRealtime()
@@ -71,7 +58,6 @@ class SensorHelper(context: Context, private val config: ConfigManager) {
                 config.getFloat(ConfigManager.KEY_DEAD_ZONE, 3.0f).toDouble(),
                 config.getFloat(ConfigManager.KEY_MAX_TILT, 30.0f).toDouble(),
             )
-            latest = tilt
             if (!debouncer.accept(tilt[0], tilt[1])) return
             lastSendTime = now
             callback?.invoke(tilt[0], tilt[1])

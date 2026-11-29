@@ -1,6 +1,6 @@
 # Kirie 壁纸 · Android 版 — 项目笔记
 
-> 最近更新：2026-11-28（1.2.0 发布准备：正式版签名、去掉 x86 库、发布步骤，见 §7）
+> 最近更新：2026-11-29（桌面壁纸不再跟手指，见 §4）
 > 用途：后续开发的"地图"。改动代码后请顺手更新本文件。
 > 桌面版：`C:\Users\24418\Desktop\2\壁纸`（Electron，Kirie 壁纸），很多算法和界面从那边移植过来，见 §3。
 
@@ -80,6 +80,7 @@ docs/superpowers/                设计文档和实施计划
 ## 4. 核心流程
 
 - **选择和应用分开**：选图（复制成 `pick_*`）→ 裁剪（存成 `wp_*.jpg`，删 pick）→ 生成深度图（`depth_*.png`）都只改界面里的"选中"状态；点"应用壁纸"才写配置 `currentImage` / `depthFile`。本应用已是壁纸时壁纸服务监听到配置变化马上热替换；不是时跳到本应用的动态壁纸预览页。App 启动时删掉没被配置引用的旧图片和深度图。
+- **桌面壁纸不跟手指**：壁纸只跟陀螺仪和桌面左右滑页（`onOffsetsChanged`）。1.2.0 及以前壁纸服务开着触摸事件，把手指位置当倾斜推给画面，桌面上点图标、点空白处壁纸都会跳（2026-11-29 去掉，连同 `SensorHelper.pushLatest` 和 JS 里没生效的 `setupTouchFallback`）。App 里预览的"按住拖动"是另一回事，保留。真机（小米 24129PN74C，正式密钥签名覆盖安装）：手机平放在桌面上点击，壁纸进程 0 帧；拿起来倾斜正常渲染。测法：`adb shell dumpsys gfxinfo com.wallpaper.live3d` 的 `Total frames rendered` 当帧计数（静止时不变），`dumpsys input` 的 `RecentQueue` 看最近触摸的时间（`age`）；Git Bash 里调 `adb shell getevent ... /dev/input/...` 要先 `export MSYS_NO_PATHCONV=1`，不然路径会被改写。
 - **参数同步**：视差页拖滑块 → 预览马上变 + 节流保存 → 壁纸服务的 SharedPreferences 监听器把强度 / 跟手程度 / 对焦深度推给壁纸页；静止范围 / 最大倾斜由 SensorHelper 每次事件读配置。壁纸不可见期间的变化在变可见时补推。
 - **空闲停帧**：传感器去抖（变化 < 0.01 不推），引擎在倾斜收敛后再过 30 帧停 ticker，有新输入、参数变化、换图、resume 时唤醒。
 - **生命周期**：`MainActivity.onStop` 销毁 Pixi 释放显存，回前台时 `window.onAppResume()` → 页面重建预览、刷新状态。壁纸服务暂停时**不能**调 `WebView.pauseTimers()`（进程全局，会冻住 App 页面的定时器）。
@@ -137,7 +138,7 @@ docs/superpowers/                设计文档和实施计划
 
 - 模型在 assets 和 `filesDir/models/` 各存一份（每次初始化还会重新复制），首次生成慢、多占约 100MB。
 - 默认视差强度 10、去抖阈值 0.01、桌面滑动偏移权重 0.33 是按桌面和推算定的，真机手感不对再调。
-- 审查时记下、没修的小问题：`SensorHelper.start()` 不重置去抖基准（壁纸页重新加载后手机静止时画面停在中间，动一下就好）；`CoreEngine.load` 没有序号保护（极快连续换图可能显示旧图）；`resizeRgb8` 多复制一份 RGB；缺少后处理随机输入的桌面逐值对照测试；`wallpaper_render.js` 的 `setupTouchFallback` 是死代码；回前台时即使引擎还在也会重新上传纹理；裁剪框四角看起来能拖其实不能。
+- 审查时记下、没修的小问题：`SensorHelper.start()` 不重置去抖基准（壁纸页重新加载后手机静止时画面停在中间，动一下就好）；`CoreEngine.load` 没有序号保护（极快连续换图可能显示旧图）；`resizeRgb8` 多复制一份 RGB；缺少后处理随机输入的桌面逐值对照测试；回前台时即使引擎还在也会重新上传纹理；裁剪框四角看起来能拖其实不能。
 - 旧代码就有、这轮没碰：选图在主线程复制（云端大图可能卡顿）；不支持 HEIC；没有处理 WebView 渲染进程崩溃（`onRenderProcessGone`）。
 - 启动图标只有 `mipmap-anydpi-v26`（自适应图标），minSdk 24，Android 7.x 的手机上没有对应图标（一直如此）。
 - 界面样式要求 WebView 111+（`color-mix()`、`:has()`），更老的 WebView 上部分底色和标签会变透明。
