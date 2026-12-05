@@ -96,7 +96,7 @@ object ReportCollector {
             "厂商系统" to (ReportText.romVersion(props) ?: "读不到"),
             "CPU 架构" to Build.SUPPORTED_ABIS.joinToString(", "),
             "语言" to Locale.getDefault().toLanguageTag(),
-            "时区" to TimeZone.getDefault().id,
+            "时区" to ReportText.utcOffset(TimeZone.getDefault().getOffset(System.currentTimeMillis())),
             "进程已运行" to "${uptime / 60000} 分 ${uptime / 1000 % 60} 秒",
         )
     }

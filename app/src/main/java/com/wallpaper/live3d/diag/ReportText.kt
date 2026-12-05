@@ -96,6 +96,17 @@ object ReportText {
 
     private fun encode(s: String): String = URLEncoder.encode(s, "UTF-8").replace("+", "%20")
 
+    /**
+     * 和 UTC 差多少（如 UTC-05:00），用来对照日志时间。
+     * 不写 America/Toronto 这种时区名：能看出用户在哪个城市，报告里不该有型号以外能认出人的信息
+     */
+    fun utcOffset(offsetMillis: Int): String {
+        val minutes = offsetMillis / 60_000
+        val sign = if (minutes >= 0) "+" else "-"
+        val abs = kotlin.math.abs(minutes)
+        return String.format(java.util.Locale.US, "UTC%s%02d:%02d", sign, abs / 60, abs % 60)
+    }
+
     /** 报告目录里只留最新的 keep 份 */
     fun pruneReports(dir: File, keep: Int = 3) {
         val reports = dir.listFiles { f -> f.isFile && f.name.endsWith(".txt") } ?: return

@@ -93,6 +93,15 @@ class ReportTextTest {
     }
 
     @Test
+    fun utcOffset_noCityName() {
+        // 报告里只写和 UTC 差几小时，不写 America/Toronto 这种能看出城市的时区名
+        assertEquals("UTC-05:00", ReportText.utcOffset(-5 * 3_600_000))
+        assertEquals("UTC+08:00", ReportText.utcOffset(8 * 3_600_000))
+        assertEquals("UTC+05:30", ReportText.utcOffset(5 * 3_600_000 + 30 * 60_000))
+        assertEquals("UTC+00:00", ReportText.utcOffset(0))
+    }
+
+    @Test
     fun pruneReports_keepsNewest3() {
         val dir = tmp.newFolder("reports")
         for (i in 1..5) File(dir, "r$i.txt").apply { writeText("x"); setLastModified(1_000_000L * i) }
