@@ -1,6 +1,6 @@
 # Kirie 壁纸 · Android 版 — 项目笔记
 
-> 最近更新：2026-12-04（主界面在老 WebView 上布局错乱、点不到按钮，见 §5.4）
+> 最近更新：2026-12-05（诊断报告和问题反馈，见 §5.5）
 > 用途：后续开发的"地图"。改动代码后请顺手更新本文件。
 > 桌面版：`C:\Users\24418\Desktop\2\壁纸`（Electron，Kirie 壁纸），很多算法和界面从那边移植过来，见 §3。
 
@@ -34,7 +34,15 @@ Kirie 壁纸（和桌面版同名，Kirie 是日语"切り絵"，剪纸画）的
 app/src/main/
 ├── java/com/wallpaper/live3d/
 │   ├── MainActivity.kt          主界面：WebView、全面屏 inset、界面主题（系统栏和底色）、前台时陀螺仪推给预览、回前台通知页面、跳动态壁纸预览页
+│   ├── Wallpaper3DApp.kt        进程启动：装日志和崩溃处理，写一行启动分隔
 │   ├── config/ConfigManager.kt  SharedPreferences：参数（带范围钳位）、界面主题、setWallpaper、监听器（壁纸服务实时同步靠它）
+│   ├── diag/                    诊断报告和问题反馈（§5.5）
+│   │   ├── DiagLog.kt / LogFile.kt      日志：logcat + filesDir/logs/app.log（512 KB 轮换），后台线程写
+│   │   ├── CrashHandler.kt / CrashCheck.kt / CrashPrompt.kt   Java 层崩溃标记、闪退判断（纯函数）、启动时检查
+│   │   ├── WebViewDiag.kt               两个 WebView 的控制台输出、渲染进程退出记进日志
+│   │   ├── ReportText.kt / ReportCollector.kt   报告拼装和纯文本处理（有测试）、收集各节
+│   │   ├── DiagPrefs.kt                 上次检查闪退的时间、页面报上来的显卡信息
+│   │   └── DiagnosticsActivity.kt       不带 WebView 的"正在生成"小界面：分享 / GitHub
 │   ├── depth/
 │   │   ├── DepthProcessing.kt   深度图数值处理（纯函数）— 移植自桌面 src/depth/processing.js，结果逐值一致
 │   │   └── DepthEstimator.kt    解码（大图降采样）→ 518×518 → ONNX → 后处理 → depth_<时间戳>.png，分阶段报进度
@@ -149,6 +157,15 @@ docs/superpowers/                设计文档和实施计划
 - 设置页"设备"那一行后面加了 WebView 大版本（`navigator.userAgent` 里的 `Chrome/xx`），以后再有人报界面问题，截图里就能看到。
 - **验证**：单元测试 50 个全过，`assembleDebug` 通过。浏览器里用 `dev/old-webview.js` 模拟老 WebView：修之前的画面和用户截图一致（预览一条竖线、按钮在页签栏下、点"选择图片"命中页签、控制台 `replaceChildren is not a function`）；修之后预览 175×380 和新版一样，能滚到底，点"选择图片" → 裁剪 → 确认 → 生成深度图（有进度）→ 提示条都正常，视差页、设置页的间距也补回来了。新 WebView 上界面和原来一致，没有加兼容类名。**没在真机老 WebView 上测过**（本机没有老版本模拟器镜像，也没有那台 vivo）。
 - 没覆盖到的：WebView 低于 71 时 Pixi 加载就会报错（预览和桌面壁纸都是黑的），这里没处理；老版本的 WebGL 差异也模拟不了。
+
+## 5.5 诊断报告和问题反馈（2026-12-05）
+
+照桌面版的"问题反馈"给手机加一套。设计 `docs/superpowers/specs/2026-12-04-diagnostics-design.md`，计划 `docs/superpowers/plans/2026-12-05-diagnostics.md`。用户定的：只在闪退后主动问。
+- **日志**：`DiagLog` 同时写 logcat 和 `filesDir/logs/app.log`（512 KB 换成 `app.old.log`，每条最多 4000 字），后台单线程写，出错就丢。原来的 `android.util.Log` 全换成了它，以后新加日志也用它。两个 WebView 的 `onConsoleMessage`（含未捕获的 JS 异常）记成 `[MainUI]` / `[WallpaperJS]`，warn / error 带文件名和行号；`onRenderProcessGone` 记一行后返回 false（App 照旧跟着退出）。每次进程启动写一行 `===== 进程启动 … =====`。
+- **闪退后问**：`Application` 里装的崩溃处理同步写堆栈、留 `logs/crash_pending` 标记；Android 11 起再看系统的进程退出记录（崩溃、底层崩溃、应用无响应）。`MainActivity` 启动时判断，弹系统对话框问一次；检查完就把"上次检查时间"（prefs `diagnostics`）更新成现在。第一次装上带这个功能的版本时不为以前的闪退弹。被系统杀后台、用户划掉不弹，只写进报告。
+- **报告**：`cacheDir/reports/Kirie-诊断报告-<时间>.txt`，UTF-8 带 BOM、CRLF，只留 3 份。内容：基本信息（含厂商系统版本，读 `getprop`）、WebView、显卡（页面初始化渲染引擎时通过 `window.onGpuInfo` → 桥存进 prefs，界面坏了以后也有上次的值）、屏幕、内存和存储、壁纸状态（含当前桌面应用，清单里加了 `<queries>`）、配置、最近 10 次退出记录（ANR 带 trace 前 200 行）、最近 30 条警告和错误、日志最后 1500 行、本进程 logcat 最后 1000 行。每节单独兜住异常，失败写"读取失败"。
+- **入口**：设置页"问题反馈"两行（生成诊断报告 / 到 GitHub 反馈）、长按桌面图标的快捷菜单（`res/xml/shortcuts.xml`，Android 7.1 起）、闪退对话框。都是启动 `DiagnosticsActivity`（透明底的小卡片"正在生成诊断报告…"，不带 WebView），好了弹分享面板（`FileProvider`，authority `<包名>.diagnostics`）或另存到"下载/Kirie"（Android 10 起）再打开 GitHub 新建 issue 页面（地址 ≤ 6000 字符，正文带基本信息和最近 5 条错误）。
+- **测法**：单元测试覆盖日志文件、闪退判断、报告拼装、GitHub 地址、厂商系统识别（`diag/` 下 3 个测试类，22 个）。浏览器开发预览里设置页两个按钮只弹"（预览）"提示条，主界面加载后控制台有 `[Bridge] reportGpu`。真机上要看：设置页两个按钮、分享到微信、GitHub 页面、长按图标入口；调试版里故意抛异常或让页面报错，重开后对话框只出现一次，报告里有那条堆栈和那行 JS 报错。**这些还没在真机上测过**（当时没连手机）。
 
 ## 6. 已知但没做
 

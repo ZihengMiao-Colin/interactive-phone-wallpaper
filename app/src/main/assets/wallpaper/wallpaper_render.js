@@ -31,6 +31,13 @@
 
     console.log('[Wallpaper] 壁纸服务 WebView 启动');
 
+    // 渲染引擎第一次建好时报上来的显卡信息，交给原生层存着（诊断报告用）
+    window.onGpuInfo = function(info) {
+        if (window.AndroidBridge && typeof AndroidBridge.reportGpu === 'function') {
+            AndroidBridge.reportGpu(JSON.stringify(info));
+        }
+    };
+
     // ==================== 配置加载 (页面加载时执行) ====================
 
     function loadConfigParams() {

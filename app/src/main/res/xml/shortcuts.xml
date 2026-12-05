@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 长按桌面图标的快捷菜单（Android 7.1 起）：生成诊断报告，不经过主界面，界面坏了也能用 -->
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_report"
+        android:shortcutId="diagnostic_report"
+        android:shortcutLongLabel="@string/shortcut_report_long"
+        android:shortcutShortLabel="@string/shortcut_report_short">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetClass="com.wallpaper.live3d.diag.DiagnosticsActivity"
+            android:targetPackage="com.wallpaper.live3d">
+            <extra
+                android:name="mode"
+                android:value="share" />
+        </intent>
+    </shortcut>
+</shortcuts>

@@ -1,5 +1,7 @@
 package com.wallpaper.live3d.wallpaper
 
+import com.wallpaper.live3d.diag.DiagLog
+import com.wallpaper.live3d.diag.DiagPrefs
 import android.content.Context
 import android.webkit.JavascriptInterface
 import com.wallpaper.live3d.config.ConfigManager
@@ -15,7 +17,7 @@ import com.wallpaper.live3d.config.ConfigManager
  *   - 不传输任何图片数据 (图片通过 WebViewAssetLoader URL 加载)
  *   - 只暴露壁纸服务所需的最小 API 集；配置只读，写配置是 App 的事
  */
-class WallpaperBridge(context: Context) {
+class WallpaperBridge(private val context: Context) {
 
     private val configManager = ConfigManager(context)
 
@@ -29,7 +31,7 @@ class WallpaperBridge(context: Context) {
 
     @JavascriptInterface
     fun log(message: String) {
-        android.util.Log.d("[WallpaperJS]", message)
+        DiagLog.d("[WallpaperJS]", message)
     }
 
     /** 调试版返回 true（壁纸页据此每秒打一次帧数） */
@@ -38,7 +40,13 @@ class WallpaperBridge(context: Context) {
 
     @JavascriptInterface
     fun notifyReady() {
-        android.util.Log.i("[Wallpaper]", "JS rendering engine ready")
+        DiagLog.i("[Wallpaper]", "JS rendering engine ready")
+    }
+
+    /** 渲染引擎报上来的显卡信息（JSON），存着给诊断报告用 */
+    @JavascriptInterface
+    fun reportGpu(json: String) {
+        DiagPrefs.saveGpu(context, "桌面壁纸", json)
     }
 
     /**

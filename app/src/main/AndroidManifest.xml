@@ -29,6 +29,14 @@
         android:glEsVersion="0x00020000"
         android:required="true" />
 
+    <!-- 诊断报告要写当前的桌面应用（Android 11 起查别的应用要先声明，这不是权限） -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.HOME" />
+        </intent>
+    </queries>
+
     <!-- ==================== 应用声明 ==================== -->
 
     <application
@@ -51,7 +59,31 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <!-- 长按桌面图标的快捷菜单：生成诊断报告 -->
+            <meta-data
+                android:name="android.app.shortcuts"
+                android:resource="@xml/shortcuts" />
         </activity>
+
+        <!-- ========== 生成诊断报告（不带 WebView） ==========
+             exported：长按图标的快捷方式由桌面应用启动。别的应用启动它也只是生成报告、弹分享面板让用户自己选，没有风险 -->
+        <activity
+            android:name=".diag.DiagnosticsActivity"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|uiMode"
+            android:excludeFromRecents="true"
+            android:exported="true"
+            android:theme="@style/Theme.Wallpaper3D.Diagnostics" />
+
+        <!-- 分享诊断报告用：只开放 cacheDir/reports -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.diagnostics"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/diag_file_paths" />
+        </provider>
 
         <!-- ========== 动态壁纸服务 ========== -->
         <service

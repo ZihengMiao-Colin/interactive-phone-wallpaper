@@ -3,4 +3,7 @@
     <!-- 和桌面版同名（Kirie 是日语"切り絵"，剪纸画）。桌面上、最近任务、系统动态壁纸列表里显示的都是它 -->
     <string name="app_name">Kirie 壁纸</string>
     <string name="wallpaper_description">互动 3D 视差动态壁纸</string>
+    <!-- 长按桌面图标的快捷菜单 -->
+    <string name="shortcut_report_short">诊断报告</string>
+    <string name="shortcut_report_long">生成诊断报告</string>
 </resources>

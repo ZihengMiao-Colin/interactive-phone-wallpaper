@@ -7,4 +7,11 @@
         <item name="android:windowBackground">@color/background</item>
         <item name="android:enforceNavigationBarContrast" tools:targetApi="29">false</item>
     </style>
+
+    <!-- 生成诊断报告的小界面：透明底，后面的画面变暗，中间一张卡 -->
+    <style name="Theme.Wallpaper3D.Diagnostics" parent="Theme.AppCompat.NoActionBar">
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:backgroundDimEnabled">true</item>
+    </style>
 </resources>
