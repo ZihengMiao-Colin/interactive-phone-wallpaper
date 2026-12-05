@@ -1,0 +1,50 @@
+/* ============================================================================
+ * compat.css — 老 WebView 的退路（类名由 compat.js 加在 <html> 上）
+ *
+ * 新 WebView 上这里的规则都不生效，样式以 ui/tokens.css、app.css 为准。
+ * 那边加了新的 flex 容器、改了 gap，要回来对照着补。
+ * ============================================================================ */
+
+/* ---------- flex 的 gap（Chromium 84）：不支持时子元素挤在一起，用外边距补上同样的间距 ---------- */
+.no-flex-gap .topbar > * + *,
+.no-flex-gap .page-head > * + *,
+.no-flex-gap .field-head > * + *,
+.no-flex-gap .row > * + *,
+.no-flex-gap .kv > * + *,
+.no-flex-gap .under-preview > * + *,
+.no-flex-gap .page-head h1 .en,
+.no-flex-gap .about b { margin-left: 12px; }
+/* 界面主题的三段按钮换到了第二行（左边距沿用 app.css 的 48px） */
+.no-flex-gap .row.stack .seg { margin-top: 12px; }
+.no-flex-gap .brand > * + * { margin-left: 10px; }
+.no-flex-gap .toast > svg.i { margin-right: 10px; }
+.no-flex-gap .meta > * + * { margin-left: 8px; }
+.no-flex-gap .status > svg.i { margin-right: 8px; }
+/* .sub 靠 margin-left: auto 推到右边，间距只能用内边距 */
+.no-flex-gap .status .sub { padding-left: 8px; }
+/* 按钮里的文字有的直接是文本节点，选择器选不到，所以加在图标右边 */
+.no-flex-gap .btn:not(.icon) > svg.i { margin-right: 7px; }
+.no-flex-gap .chip::before,
+.no-flex-gap .chip > svg.i { margin-right: 6px; }
+.no-flex-gap .tabbar button > span { margin-top: 4px; }
+
+/* ---------- :focus-visible（86）：tokens.css 里的焦点样式整条作废，点过的按钮会留一圈
+   系统默认的橙色焦点框。手机上基本用不到键盘焦点，直接去掉 ---------- */
+.no-focus-visible :focus { outline: none; }
+
+/* ---------- color-mix()（111）：状态标签的淡色底会变透明，用一层 12% 的同色补上 ----------
+   其他用 color-mix 的变量只给悬停样式（手机上不触发）和手机上没用到的开关，不补 */
+@supports not (color: color-mix(in srgb, red, blue)) {
+    .chip { position: relative; }
+    .chip::after {
+        content: '';
+        position: absolute;
+        top: 0;
+        right: 0;
+        bottom: 0;
+        left: 0;
+        background: currentColor;
+        opacity: 0.12;
+        pointer-events: none;
+    }
+}

@@ -41,8 +41,11 @@
 
         $('sys-miui').hidden = !platform.isXiaomi;
         $('sys-version').textContent = platform.versionName || '';
+        // 带上 WebView 的大版本：国内不少手机的 WebView 停在出厂版本，界面出问题时一张截图就能看出来
+        const webview = (navigator.userAgent.match(/Chrome\/(\d+)/) || [])[1];
         $('sys-device').textContent = [platform.manufacturer, platform.model].filter(Boolean).join(' ')
-            + (platform.androidVersion ? ' · Android ' + platform.androidVersion : '');
+            + (platform.androidVersion ? ' · Android ' + platform.androidVersion : '')
+            + (webview ? ' · WebView ' + webview : '');
     }
 
     // ==================== 恢复原来的壁纸 ====================
