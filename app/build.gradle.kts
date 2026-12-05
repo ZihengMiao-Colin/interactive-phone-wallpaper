@@ -23,8 +23,8 @@ android {
         applicationId = "com.wallpaper.live3d"
         minSdk = 24
         targetSdk = 36
-        versionCode = 4
-        versionName = "1.2.1"
+        versionCode = 5
+        versionName = "1.3.0"
 
         // 只带手机用的两种处理器：64 位 arm（这几年的手机）和 32 位 arm（老手机）。
         // x86 / x86_64 只有模拟器和极少数平板用，ONNX Runtime 的库每份 18MB，不带
