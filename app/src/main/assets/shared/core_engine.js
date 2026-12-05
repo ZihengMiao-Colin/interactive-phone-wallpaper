@@ -204,6 +204,31 @@ window.CoreEngine = (() => {
         sleepIfIdle();
     }
 
+    // ==================== 显卡信息（诊断报告用） ====================
+
+    let gpuReported = false;
+
+    /**
+     * 渲染器建好后读一次显卡信息，交给页面定义的 window.onGpuInfo（再由它告诉原生层存起来）。
+     * 每个页面只报一次；读不到不影响渲染。
+     */
+    function reportGpu() {
+        if (gpuReported || typeof window.onGpuInfo !== 'function') return;
+        gpuReported = true;
+        try {
+            const gl = app.renderer.gl;
+            const ext = gl.getExtension('WEBGL_debug_renderer_info');
+            window.onGpuInfo({
+                renderer: String(gl.getParameter(ext ? ext.UNMASKED_RENDERER_WEBGL : gl.RENDERER)),
+                vendor: String(gl.getParameter(ext ? ext.UNMASKED_VENDOR_WEBGL : gl.VENDOR)),
+                version: String(gl.getParameter(gl.VERSION)),
+                webgl2: app.renderer.context.webGLVersion === 2,
+            });
+        } catch (e) {
+            console.warn('[CoreEngine] 读不到显卡信息', e);
+        }
+    }
+
     // ==================== 公开 API ====================
 
     return {
@@ -235,6 +260,7 @@ window.CoreEngine = (() => {
             };
             if (mode === 'wallpaper') options.resizeTo = window;
             app = new PIXI.Application(options);
+            reportGpu();
             app.ticker.maxFPS = MAX_FPS;
             paused = false;
             idleTracker.reset();

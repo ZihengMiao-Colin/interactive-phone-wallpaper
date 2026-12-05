@@ -27,6 +27,9 @@ window.Preview = (() => {
     App.on('stop', () => { suspended = true; });
     App.on('resume', () => { suspended = false; });
 
+    // 渲染引擎第一次建好时报上来的显卡信息，交给原生层存着（诊断报告用）
+    window.onGpuInfo = (info) => Bridge.reportGpu(info);
+
     function hasDepth() {
         return !!shown.depth;
     }

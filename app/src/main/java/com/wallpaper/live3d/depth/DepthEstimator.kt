@@ -3,7 +3,7 @@ package com.wallpaper.live3d.depth
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
-import android.util.Log
+import com.wallpaper.live3d.diag.DiagLog
 import ai.onnxruntime.OnnxTensor
 import ai.onnxruntime.OrtEnvironment
 import ai.onnxruntime.OrtSession
@@ -56,29 +56,29 @@ class DepthEstimator(private val context: Context) {
             if (!modelDir.exists()) modelDir.mkdirs()
 
             val modelFile = File(modelDir, MODEL_ASSET_PATH.substringAfterLast("/"))
-            Log.d(TAG, "正在解压模型文件到: ${modelFile.absolutePath}")
+            DiagLog.d(TAG, "正在解压模型文件到: ${modelFile.absolutePath}")
             try {
                 context.assets.open(MODEL_ASSET_PATH).use { input ->
                     modelFile.outputStream().use { output ->
                         input.copyTo(output)
                     }
                 }
-                Log.d(TAG, "模型文件解压完成 (${modelFile.length() / (1024 * 1024)} MB)")
+                DiagLog.d(TAG, "模型文件解压完成 (${modelFile.length() / (1024 * 1024)} MB)")
             } catch (e: Exception) {
                 // assets 复制失败但文件可能已存在，尝试使用旧文件
                 if (!modelFile.exists()) throw e
-                Log.w(TAG, "assets 复制失败，使用已有模型文件: ${e.message}")
+                DiagLog.w(TAG, "assets 复制失败，使用已有模型文件: ${e.message}")
             }
 
             // 创建 ONNX Runtime 会话（CPU，Android 上最稳定）
             ortEnv = OrtEnvironment.getEnvironment()
             ortSession = ortEnv?.createSession(modelFile.absolutePath, OrtSession.SessionOptions())
             isInitialized = true
-            Log.d(TAG, "ONNX Runtime 初始化成功")
+            DiagLog.d(TAG, "ONNX Runtime 初始化成功")
             true
         } catch (e: Exception) {
             lastError = "ONNX 初始化失败: ${e.javaClass.simpleName} — ${e.message}"
-            Log.e(TAG, lastError!!, e)
+            DiagLog.e(TAG, lastError!!, e)
             isInitialized = false
             false
         }
@@ -124,7 +124,7 @@ class DepthEstimator(private val context: Context) {
             val pixels = IntArray(w * h)
             bitmap.getPixels(pixels, 0, w, 0, 0, w, h)
             bitmap.recycle()
-            Log.d(TAG, "原图 ${origW}x${origH}，解码 ${w}x${h}")
+            DiagLog.d(TAG, "原图 ${origW}x${origH}，解码 ${w}x${h}")
 
             // ---- 2. 模型输入 ----
             val size = DepthProcessing.MODEL_INPUT_SIZE
@@ -157,7 +157,7 @@ class DepthEstimator(private val context: Context) {
                     buffer.get(raw)
                 }
             }
-            Log.d(TAG, "推理完成，输出 ${rawW}x${rawH}")
+            DiagLog.d(TAG, "推理完成，输出 ${rawW}x${rawH}")
 
             // ---- 4. 后处理 ----
             onProgress(80, "正在平滑边缘")
@@ -168,12 +168,12 @@ class DepthEstimator(private val context: Context) {
             onProgress(95, "正在保存")
             val fileName = WallpaperFiles.newName("depth", "png")
             saveGrayPng(gray, outW, outH, File(cacheDir, fileName))
-            Log.d(TAG, "深度图已保存: $fileName (${outW}x${outH})")
+            DiagLog.d(TAG, "深度图已保存: $fileName (${outW}x${outH})")
             fileName
         } catch (e: Throwable) {
             // OutOfMemoryError 也要接住，给界面一个原因
             lastError = "深度估计失败: ${e.javaClass.simpleName} — ${e.message}"
-            Log.e(TAG, lastError!!, e)
+            DiagLog.e(TAG, lastError!!, e)
             null
         }
     }
@@ -197,6 +197,6 @@ class DepthEstimator(private val context: Context) {
             ortEnv?.close()
         } catch (_: Exception) {}
         isInitialized = false
-        Log.d(TAG, "ONNX Runtime 已释放")
+        DiagLog.d(TAG, "ONNX Runtime 已释放")
     }
 }

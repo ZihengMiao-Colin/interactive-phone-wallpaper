@@ -1,5 +1,7 @@
 package com.wallpaper.live3d.wallpaper
 
+import com.wallpaper.live3d.diag.DiagLog
+import com.wallpaper.live3d.diag.WebViewDiag
 import android.annotation.SuppressLint
 import android.app.Presentation
 import android.content.Context
@@ -7,6 +9,7 @@ import android.content.SharedPreferences
 import android.graphics.PixelFormat
 import android.hardware.display.DisplayManager
 import android.hardware.display.VirtualDisplay
+import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -15,8 +18,10 @@ import android.util.DisplayMetrics
 import android.view.Display
 import android.view.SurfaceHolder
 import android.view.View
+import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import androidx.annotation.RequiresApi
 import com.wallpaper.live3d.config.ConfigManager
 import com.wallpaper.live3d.ui.WebViewSetup
 import com.wallpaper.live3d.util.SensorHelper
@@ -211,7 +216,7 @@ class LiveWallpaperService : WallpaperService() {
                     presentation?.show()
                 }
             } catch (e: Exception) {
-                android.util.Log.e("[Wallpaper]", "VirtualDisplay 创建失败", e)
+                DiagLog.e("[Wallpaper]", "VirtualDisplay 创建失败", e)
             }
         }
 
@@ -291,7 +296,7 @@ class LiveWallpaperService : WallpaperService() {
             pushedImage = currentImage
             pushedDepth = depthFile
             if (currentImage.isEmpty()) {
-                android.util.Log.w("[Wallpaper]", "尚未选择壁纸图片，跳过 init")
+                DiagLog.w("[Wallpaper]", "尚未选择壁纸图片，跳过 init")
                 return
             }
 
@@ -307,7 +312,7 @@ class LiveWallpaperService : WallpaperService() {
             // 该函数会处理 CoreEngine.init + 监听器绑定
             val initScript = "window.startWallpaper('$bgUrl', '$depthUrl');"
 
-            android.util.Log.d("[Wallpaper]", "推送 startWallpaper: bg=$bgUrl depth=$depthUrl")
+            DiagLog.d("[Wallpaper]", "推送 startWallpaper: bg=$bgUrl depth=$depthUrl")
             pushToJs(initScript)
         }
 
@@ -376,13 +381,20 @@ class LiveWallpaperService : WallpaperService() {
 
                     override fun onPageFinished(view: WebView, url: String) {
                         super.onPageFinished(view, url)
-                        android.util.Log.d("[Wallpaper]", "WebView 页面加载完成: $url")
+                        DiagLog.d("[Wallpaper]", "WebView 页面加载完成: $url")
 
                         // ★ 关键步骤: 推送壁纸初始化命令 ★
                         // 必须在 onPageFinished 后调用，因为此时 JS 环境才就绪
                         pushWallpaperInit()
                     }
+
+                    @RequiresApi(Build.VERSION_CODES.O)
+                    override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean =
+                        WebViewDiag.onRenderProcessGone("[WallpaperJS]", detail)
                 }
+
+                // 壁纸页的控制台输出和 JS 报错记进诊断日志
+                wv.webChromeClient = WebViewDiag.chromeClient("[WallpaperJS]")
 
                 // 保存引用
                 presentationWebView = wv

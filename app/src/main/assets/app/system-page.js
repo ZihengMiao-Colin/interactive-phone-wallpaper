@@ -1,5 +1,5 @@
 /**
- * system-page.js — "设置"页：界面主题、动态壁纸状态、电池优化、小米提示、关于
+ * system-page.js — "设置"页：界面主题、动态壁纸状态、电池优化、小米提示、问题反馈、关于
  */
 
 'use strict';
@@ -72,6 +72,9 @@
             $('sys-wp-btn').addEventListener('click', () => Bridge.openLiveWallpaperPicker());
             $('sys-batt-btn').addEventListener('click', () => Bridge.requestBatteryOptimizationBypass());
             $('sys-restore-btn').addEventListener('click', restore);
+            // 问题反馈：生成和分享都在原生的小界面里做（页面坏了也能从长按图标进去）
+            $('sys-report-btn').addEventListener('click', () => Bridge.generateDiagnosticReport());
+            $('sys-github-btn').addEventListener('click', () => Bridge.openGithubFeedback());
             App.on('status', render);
             App.on('applied', render);
             render();

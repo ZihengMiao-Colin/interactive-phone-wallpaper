@@ -1,5 +1,8 @@
 package com.wallpaper.live3d
 
+import com.wallpaper.live3d.diag.CrashPrompt
+import com.wallpaper.live3d.diag.DiagLog
+import com.wallpaper.live3d.diag.DiagnosticsActivity
 import android.app.UiModeManager
 import android.app.WallpaperManager
 import android.content.ComponentName
@@ -15,6 +18,7 @@ import android.view.View
 import android.webkit.WebView
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
@@ -98,6 +102,21 @@ class MainActivity : AppCompatActivity() {
 
         // 加载主界面 WebView 内容
         webView.loadUrl("https://appassets.androidplatform.net/assets/app/app.html")
+
+        // 上次是闪退（Java 层崩溃、底层崩溃、应用无响应）：问一次要不要生成诊断报告
+        if (savedInstanceState == null && CrashPrompt.consume(this)) showCrashDialog()
+    }
+
+    /** 闪退后的提示，用系统对话框（页面坏了也能弹） */
+    private fun showCrashDialog() {
+        AlertDialog.Builder(this)
+            .setTitle("${getString(R.string.app_name)}上次意外退出了")
+            .setMessage("要生成诊断报告发给开发者吗？")
+            .setPositiveButton("生成报告") { _, _ ->
+                startActivity(DiagnosticsActivity.intent(this, DiagnosticsActivity.MODE_SHARE))
+            }
+            .setNegativeButton("不用了", null)
+            .show()
     }
 
     // ==================== 生命周期 ====================
@@ -222,7 +241,7 @@ class MainActivity : AppCompatActivity() {
                 }
                 return
             } catch (e: Exception) {
-                android.util.Log.w("[MainActivity]", "无法打开 $route: ${e.message}")
+                DiagLog.w("[MainActivity]", "无法打开 $route: ${e.message}")
             }
         }
         Toast.makeText(this, "无法打开壁纸设置，请在系统设置里选择动态壁纸", Toast.LENGTH_LONG).show()
@@ -248,7 +267,7 @@ class MainActivity : AppCompatActivity() {
                 Toast.makeText(this, "在这里选回你原来的壁纸", Toast.LENGTH_LONG).show()
                 return true
             } catch (e: Exception) {
-                android.util.Log.w("[MainActivity]", "无法打开 $route: ${e.message}")
+                DiagLog.w("[MainActivity]", "无法打开 $route: ${e.message}")
             }
         }
         return false

@@ -1,5 +1,8 @@
 package com.wallpaper.live3d.ui
 
+import com.wallpaper.live3d.diag.DiagLog
+import com.wallpaper.live3d.diag.DiagPrefs
+import com.wallpaper.live3d.diag.DiagnosticsActivity
 import android.net.Uri
 import android.util.Base64
 import android.webkit.JavascriptInterface
@@ -66,7 +69,7 @@ class AppBridge(
         try {
             configManager.applyParams(JSONObject(json))
         } catch (e: Exception) {
-            android.util.Log.e("[AppBridge]", "saveConfig error", e)
+            DiagLog.e("[AppBridge]", "saveConfig error", e)
         }
     }
 
@@ -102,7 +105,7 @@ class AppBridge(
             } ?: throw IllegalStateException("无法打开图片")
             webView.evaluateJavascript("window.onImageSelected && window.onImageSelected(${JSONObject.quote(name)})", null)
         } catch (e: Exception) {
-            android.util.Log.e("[AppBridge]", "Failed to copy image", e)
+            DiagLog.e("[AppBridge]", "Failed to copy image", e)
             File(wallpapersDir, name).delete()
             webView.evaluateJavascript(
                 "window.onImageSelected && window.onImageSelected(null, ${JSONObject.quote(e.message ?: "图片保存失败")})", null
@@ -123,11 +126,11 @@ class AppBridge(
             wallpapersDir.mkdirs()
             File(wallpapersDir, name).writeBytes(bytes)
             discardPickedImage(pickedName)
-            android.util.Log.d("[AppBridge]", "Cropped image saved: $name (${bytes.size} bytes)")
+            DiagLog.d("[AppBridge]", "Cropped image saved: $name (${bytes.size} bytes)")
             name
         } catch (e: Throwable) {
             // 大图的 base64 很大，OutOfMemoryError 也要接住，界面提示保存失败而不是崩溃
-            android.util.Log.e("[AppBridge]", "saveCroppedImage error", e)
+            DiagLog.e("[AppBridge]", "saveCroppedImage error", e)
             ""
         }
     }
@@ -148,7 +151,7 @@ class AppBridge(
      */
     @JavascriptInterface
     fun generateAIDepthMap(imageName: String, blurRadius: Int) {
-        android.util.Log.d("[AppBridge]", "generateAIDepthMap: $imageName (blur $blurRadius)")
+        DiagLog.d("[AppBridge]", "generateAIDepthMap: $imageName (blur $blurRadius)")
         scope.launch {
             try {
                 val name = safeName(imageName)
@@ -166,7 +169,7 @@ class AppBridge(
                     fireAIDepthReady(null, depthEstimator.lastError ?: "ONNX 推理失败 (无详细错误)")
                 }
             } catch (e: Exception) {
-                android.util.Log.e("[AppBridge]", "generateAIDepthMap 异常", e)
+                DiagLog.e("[AppBridge]", "generateAIDepthMap 异常", e)
                 fireAIDepthReady(null, e.message ?: "未知异常")
             }
         }
@@ -271,6 +274,30 @@ class AppBridge(
 
     @JavascriptInterface
     fun log(message: String) {
-        android.util.Log.d("[MainUI]", message)
+        DiagLog.d("[MainUI]", message)
+    }
+
+    /** 渲染引擎报上来的显卡信息（JSON），存着给诊断报告用 */
+    @JavascriptInterface
+    fun reportGpu(json: String) {
+        DiagPrefs.saveGpu(activity, "主界面", json)
+    }
+
+    // ==================== 问题反馈 ====================
+
+    /** 设置页"生成诊断报告"：打开原生的小界面，好了弹分享面板 */
+    @JavascriptInterface
+    fun generateDiagnosticReport() {
+        activity.runOnUiThread {
+            activity.startActivity(DiagnosticsActivity.intent(activity, DiagnosticsActivity.MODE_SHARE))
+        }
+    }
+
+    /** 设置页"到 GitHub 反馈"：生成报告、另存到下载，再打开 GitHub 新建 issue 页面 */
+    @JavascriptInterface
+    fun openGithubFeedback() {
+        activity.runOnUiThread {
+            activity.startActivity(DiagnosticsActivity.intent(activity, DiagnosticsActivity.MODE_GITHUB))
+        }
     }
 }

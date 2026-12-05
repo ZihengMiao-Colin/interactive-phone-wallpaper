@@ -85,6 +85,12 @@ keytool -genkeypair -v -keystore C:/Users/<you>/kirie-keys/kirie-release.jks -al
 4. Tune strength, smoothing, focus depth etc. on the "视差" (Parallax) tab; the home screen updates live.
 5. To go back to your old wallpaper: on the "设置" (Settings) tab tap "恢复原来的壁纸" (Restore previous wallpaper) and pick it again in the system page that opens.
 
+### When something goes wrong
+
+On the "设置" (Settings) tab, under "问题反馈" (Feedback), tap "生成诊断报告" (Generate diagnostic report): it writes a txt file and opens the share sheet so you can send it to the developer. "到 GitHub 反馈" (Feedback on GitHub) opens a new issue instead. If the app's screen won't open or respond, long-press the app icon on the home screen and pick "生成诊断报告". After a crash, the app also asks once the next time you open it.
+
+The report contains app and system versions, phone model, WebView and GPU, settings, recent errors and the app's log. It does not contain your photos.
+
 ### Xiaomi phones
 
 - **"Set as wallpaper" opens the live-wallpaper list**: HyperOS's "open this live wallpaper's preview" entry checks a Xiaomi-specific permission (AppOp 10045) that third-party apps don't have by default, and the page just closes. On Xiaomi the app opens the live-wallpaper list instead; choose "Kirie 壁纸" there.

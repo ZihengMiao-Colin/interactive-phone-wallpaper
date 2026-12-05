@@ -2,12 +2,16 @@ package com.wallpaper.live3d.ui
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.os.Build
 import android.view.View
+import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import androidx.annotation.RequiresApi
 import androidx.webkit.WebViewAssetLoader
+import com.wallpaper.live3d.diag.WebViewDiag
 
 /**
  * ============================================================================
@@ -31,6 +35,9 @@ import androidx.webkit.WebViewAssetLoader
 object WebViewSetup {
 
     private const val ASSET_DOMAIN = "appassets.androidplatform.net"
+
+    /** 主界面页面在诊断日志里的 tag */
+    private const val LOG_TAG = "[MainUI]"
 
     /**
      * 创建 WebViewAssetLoader。
@@ -73,7 +80,14 @@ object WebViewSetup {
                 ): WebResourceResponse? {
                     return assetLoader.shouldInterceptRequest(request.url)
                 }
+
+                @RequiresApi(Build.VERSION_CODES.O)
+                override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean =
+                    WebViewDiag.onRenderProcessGone(LOG_TAG, detail)
             }
+
+            // 页面的控制台输出和 JS 报错记进诊断日志
+            webChromeClient = WebViewDiag.chromeClient(LOG_TAG)
         }
     }
 }

@@ -46,6 +46,12 @@ window.Bridge = (() => {
             /** @param {'wallpapers'|'depth_cache'} dir */
             localUrl: (dir, name) => LOCAL_BASE + dir + '/' + encodeURIComponent(name),
             log: (msg) => native.log(String(msg)),
+            /** 渲染引擎报上来的显卡信息，原生层存着给诊断报告用 */
+            reportGpu: (info) => native.reportGpu(JSON.stringify(info)),
+            /** 打开原生的"正在生成诊断报告"小界面，好了弹分享面板 */
+            generateDiagnosticReport: () => native.generateDiagnosticReport(),
+            /** 同上，好了另存到"下载/Kirie"并打开 GitHub 新建 issue 页面 */
+            openGithubFeedback: () => native.openGithubFeedback(),
         };
     }
 
@@ -120,5 +126,14 @@ window.Bridge = (() => {
         },
         localUrl: (dir, name) => files[name] || '/dev/' + name,
         log: (msg) => console.log('[Bridge]', msg),
+        reportGpu: (info) => console.log('[Bridge] reportGpu', JSON.stringify(info)),
+        generateDiagnosticReport() {
+            console.log('[Bridge] 生成诊断报告');
+            Shell.toast('（预览）在手机上这里会生成诊断报告并弹出分享面板');
+        },
+        openGithubFeedback() {
+            console.log('[Bridge] 到 GitHub 反馈');
+            Shell.toast('（预览）在手机上这里会打开 GitHub 新建 issue 页面');
+        },
     };
 })();
