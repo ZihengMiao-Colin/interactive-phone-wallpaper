@@ -9,11 +9,12 @@
  *   3. 字体：正文用手机系统字体，去掉了 Windows 字体名
  *   4. 去掉了手机用不到的 kbd、.halftone、--warp
  *   5. 悬停样式收进 @media (hover: hover)：手机上点完按钮 :hover 会一直留着；滑块按住时变主色
+ *   6. 开关的 inset 换成 top / right / bottom / left（老 WebView 不认识 inset，见 app/app.css 文件头）
  *
  * 风格：黑白灰为主、青色强调。盒子一律直角，层级靠明度差、色条加细框、黑白反转和角标，
  * 不用切角、磨砂、发光和叠加阴影。主色只给选中状态、主要操作和强调色条。
  * 色值来自个人 skill ark-style-ui 的 references/tokens.md（变量名沿用项目原来的）。
- * 用了 color-mix() 和 :has()，要求 WebView（Chromium）111 以上。
+ * 用了 color-mix()、:has()、:focus-visible 和 flex 的 gap，老 WebView 上的退路在 app/compat.css。
  * ============================================================================ */
 
 /* 字体自带在 ui/fonts/（SIL OFL）：中文大标题的思源宋体、英文小字和数字用的 Saira。
@@ -205,7 +206,10 @@ svg.i {
 }
 .switch input {
     position: absolute;
-    inset: 0;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    left: 0;
     z-index: 1;
     margin: 0;
     opacity: 0;
@@ -213,7 +217,10 @@ svg.i {
 }
 .switch span {
     position: absolute;
-    inset: 0;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    left: 0;
     border: 1px solid var(--line-strong);
     background: var(--raised-hover);
     transition: background-color 0.15s, border-color 0.15s;

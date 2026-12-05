@@ -52,7 +52,7 @@
             kind = 'none'; icon = 'info'; label = '还没有选择图片';
         }
         box.className = 'status ' + kind;
-        box.replaceChildren(Icons.svg(icon, 'i' + (kind === 'busy' ? ' spin' : '')),
+        Controls.setChildren(box, Icons.svg(icon, 'i' + (kind === 'busy' ? ' spin' : '')),
             Controls.el('span', 'label', label), Controls.el('span', 'sub', sub));
 
         $('wp-progress').hidden = !generating;

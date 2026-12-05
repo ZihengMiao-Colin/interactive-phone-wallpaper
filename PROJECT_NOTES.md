@@ -1,6 +1,6 @@
 # Kirie 壁纸 · Android 版 — 项目笔记
 
-> 最近更新：2026-11-29（桌面壁纸不再跟手指，见 §4；发布 1.2.1，见 §7）
+> 最近更新：2026-12-04（主界面在老 WebView 上布局错乱、点不到按钮，见 §5.4）
 > 用途：后续开发的"地图"。改动代码后请顺手更新本文件。
 > 桌面版：`C:\Users\24418\Desktop\2\壁纸`（Electron，Kirie 壁纸），很多算法和界面从那边移植过来，见 §3。
 
@@ -13,7 +13,7 @@ Kirie 壁纸（和桌面版同名，Kirie 是日语"切り絵"，剪纸画）的
 | 项 | 现状 |
 |---|---|
 | 外壳 | Kotlin，AGP 9.0、Gradle 9.3、JDK 17，compileSdk / targetSdk 36，minSdk 24 |
-| 界面和渲染 | WebView + Pixi.js 7.4.2（和桌面同版本），普通 JS / CSS，不用框架和构建步骤；界面样式用了 `color-mix()` 和 `:has()`，要求 WebView（Chromium）111+ |
+| 界面和渲染 | WebView + Pixi.js 7.4.2（和桌面同版本），普通 JS / CSS，不用框架和构建步骤；要在老 WebView（Chromium 71 起，Pixi 直接用 `globalThis`）上能用，见 §5.4 |
 | 动态壁纸 | `WallpaperService` + VirtualDisplay + Presentation 承载 WebView（这样才有 WebGL） |
 | 深度模型 | Depth Anything V2 Small fp32，就是桌面根目录的 `depth_anything_v2_small_ir9.onnx`，复制到 `app/src/main/assets/models/depth_anything_v2_small.onnx`（约 100MB，不进 git） |
 | 测试 | JVM 单元测试（JUnit 4）：`./gradlew testDebugUnitTest` |
@@ -26,6 +26,7 @@ Kirie 壁纸（和桌面版同名，Kirie 是日语"切り絵"，剪纸画）的
   - 不在 App 里时 `app/bridge.js` 用假实现，数据来自 `dev/`；URL 参数：`?fail=depth`（生成失败）、`?active=0`（本应用不是壁纸）、`?xiaomi=0`（非小米）、`?theme=dark|light|system`（界面主题）、`?dark=0`（模拟系统是浅色）
   - 浏览器窗格隐藏时 rAF 被节流、截图可能错位，验证时用 DOM 测量或手动推 ticker（`CoreEngine.getApp().ticker.update(t)`）；换页的渐显动画也会卡在半透明，截图前 `document.getAnimations().forEach(a => a.finish())`
   - `http.server` 会让浏览器缓存旧的 CSS / JS，改完先 `fetch(url, { cache: "reload" })` 刷一遍再重新加载
+  - 模拟老 WebView：打开 `http://localhost:8766/app/src/main/assets/app/`（目录页），把 `dev/old-webview.js` 贴进控制台执行，页面按老版本不认识的 CSS / `replaceChildren` 都失效的样子重写一遍
 
 ## 3. 文件地图
 
@@ -60,6 +61,7 @@ app/src/main/
     ├── ui/icon.svg              软件图标（K 字）— 复制自桌面 assets/icon.svg
     ├── app/                     主界面
     │   ├── app.html / app.css   结构和布局（三个页签 + 裁剪 + 提示条），外观照桌面 settings/settings.css
+    │   ├── compat.js / compat.css   老 WebView 兼容：<head> 里检测 flex gap、:focus-visible，不支持时加类名补退路（§5.4）
     │   ├── theme.js             界面主题：<head> 里同步执行，首次绘制前写 <html data-theme>
     │   ├── bridge.js            包装 AppBridge；浏览器里用假实现
     │   ├── main.js              共享状态（applied / selected）、事件、页面注册
@@ -71,7 +73,7 @@ app/src/main/
     └── models/                  ONNX 模型（不进 git）
 app/src/main/res/                名字（strings.xml）、启动图标（drawable/ic_launcher_*，K 字取自桌面 assets/icon.svg）、
                                  启动底色（values/ 夜间、values-notnight-v31/ 日间）
-dev/                             浏览器开发预览用的示例图和深度图
+dev/                             浏览器开发预览用的示例图和深度图、模拟老 WebView 的 old-webview.js
 docs/superpowers/                设计文档和实施计划
 ```
 
@@ -134,6 +136,20 @@ docs/superpowers/                设计文档和实施计划
 - `AppBridge.setTheme(value)` 返回系统当前是不是深色：主题强制成夜间 / 日间时系统切深浅不会触发 `onConfigurationChanged`，页面里记的系统深浅会过期，改选"跟随系统"时用返回值。
 - **真机（2026-11-24，小米 24129PN74C / Android 16 / WebView 157）**：三个页面夜间、日间都正常，宋体和 Saira 都加载了；切主题不重新加载页面（选中的图还在），日间时状态栏 / 导航栏图标变深色、底色是日间 `--ink`；"跟随系统"时 `adb shell cmd uimode night no|yes` 界面马上跟着变。从"日间"切到"跟随系统"（系统深色）时 `setTheme` 返回的 `systemDark` 是应用自己被强制的浅色（`Resources.getSystem()` 带着应用自己的深浅），约 10ms 后 `onConfigurationChanged` 把它纠正成深色，肉眼看不出。冷启动：选日间时小米开应用动画里的窗口是浅色、选夜间是深色。应用详情和系统动态壁纸列表里都是"Kirie 壁纸"和 K 图标。没测：设成桌面壁纸后的视差手感（这轮没动渲染）。测试方法：`adb forward tcp:9333 localabstract:webview_devtools_remote_<pid>` 后用 DevTools 协议的 `Runtime.evaluate` 点页面（小米默认不让 adb 模拟点击）。
 
+## 5.4 老 WebView 上布局错乱、点不到按钮（2026-12-04）
+
+用户在 vivo 手机上报：点不到"选择图片"、页面滑不动、界面看着不对（截图：预览只剩一条竖线，"选择图片""生成深度图"压在页签栏下面，深度图状态那一行是空的）。国内不少手机没有 Google Play，系统 WebView 停在出厂版本。从截图推断那台的 WebView 低于 Chromium 84（flex 的 gap 没生效、点过的页签有一圈老式橙色焦点框），具体版本不知道。
+- **原因**：
+  - `.page` 用 `inset: 0`（Chromium 87）：老版本不认识，页面不再被限高，`overflow-y: auto` 失效所以滑不动；内容一直往下画到页签栏底下，页签按钮（`position: relative`）叠在上面，点"选择图片"点到的是页签。
+  - 预览用 `aspect-ratio`（88）定宽：不认识时宽度是 0，只剩左右两条边框，看着像一条竖线。
+  - `replaceChildren()`（86）：壁纸页 `render()` 画深度图状态时就抛异常，页面初始化断在中间；点"生成深度图"也是先 `render()` 再调 `Bridge.generateDepth`，所以**深度图根本生成不了**；提示条也用它，一个都弹不出来。
+  - 次要的：flex 的 `gap`（84）没有，图标和文字挤在一起；`:focus-visible`（86）不认识，点过的按钮留一圈橙框；`color-mix()`（111）不认识，状态标签没有淡色底。裁剪界面的 `#crop-overlay` 也用了 `inset`，在那台手机上同样会铺不满。
+- **改法**：`inset` / `*-inline` / `*-block` 换成四边分开写；预览宽度改成 `calc(高 × --screen-aspect)`；`replaceChildren` 换成 `Controls.setChildren`。flex gap、`:focus-visible` 由 `app/compat.js` 在 `<head>` 里检测，不支持就在 `<html>` 上加 `no-flex-gap` / `no-focus-visible`，`app/compat.css` 按类名用外边距补间距、去掉焦点框；`color-mix()` 用 `@supports not` 给状态标签补一层 12% 同色底。新 WebView 上这些都不生效，界面和原来一样。`ui/tokens.css` 开关的 `inset` 也换了（文件头记了和桌面的这处不同）。
+- **防回退**：`OldWebViewCompatTest` 扫 `assets` 下的 CSS / JS，拦 Chromium 71 以后才有、又没有退路的写法（`inset`、`aspect-ratio`、逻辑属性、`clamp()`、`dvh`、`:is()`、`replaceChildren`、`?.`、`??`、`.at()` 等）。从桌面版搬样式和脚本过来时最容易带进来。
+- 设置页"设备"那一行后面加了 WebView 大版本（`navigator.userAgent` 里的 `Chrome/xx`），以后再有人报界面问题，截图里就能看到。
+- **验证**：单元测试 50 个全过，`assembleDebug` 通过。浏览器里用 `dev/old-webview.js` 模拟老 WebView：修之前的画面和用户截图一致（预览一条竖线、按钮在页签栏下、点"选择图片"命中页签、控制台 `replaceChildren is not a function`）；修之后预览 175×380 和新版一样，能滚到底，点"选择图片" → 裁剪 → 确认 → 生成深度图（有进度）→ 提示条都正常，视差页、设置页的间距也补回来了。新 WebView 上界面和原来一致，没有加兼容类名。**没在真机老 WebView 上测过**（本机没有老版本模拟器镜像，也没有那台 vivo）。
+- 没覆盖到的：WebView 低于 71 时 Pixi 加载就会报错（预览和桌面壁纸都是黑的），这里没处理；老版本的 WebGL 差异也模拟不了。
+
 ## 6. 已知但没做
 
 - 模型在 assets 和 `filesDir/models/` 各存一份（每次初始化还会重新复制），首次生成慢、多占约 100MB。
@@ -141,7 +157,7 @@ docs/superpowers/                设计文档和实施计划
 - 审查时记下、没修的小问题：`SensorHelper.start()` 不重置去抖基准（壁纸页重新加载后手机静止时画面停在中间，动一下就好）；`CoreEngine.load` 没有序号保护（极快连续换图可能显示旧图）；`resizeRgb8` 多复制一份 RGB；缺少后处理随机输入的桌面逐值对照测试；回前台时即使引擎还在也会重新上传纹理；裁剪框四角看起来能拖其实不能。
 - 旧代码就有、这轮没碰：选图在主线程复制（云端大图可能卡顿）；不支持 HEIC；没有处理 WebView 渲染进程崩溃（`onRenderProcessGone`）。
 - 启动图标只有 `mipmap-anydpi-v26`（自适应图标），minSdk 24，Android 7.x 的手机上没有对应图标（一直如此）。
-- 界面样式要求 WebView 111+（`color-mix()`、`:has()`），更老的 WebView 上部分底色和标签会变透明。
+- 老 WebView（Chromium 105 以前）不认识 `:has()`：`.chip:has(svg.i)` 失效，带图标的状态标签会同时显示小方点（现在没有带图标的标签）。悬停用的几个 `color-mix()` 变量在老版本上是透明的（手机上不触发悬停）。
 - 悬浮窗权限相关的旧代码（`SYSTEM_ALERT_WINDOW`、`requestOverlayPermission`）界面上没有入口，没动。
 
 ## 7. 发布

@@ -12,6 +12,12 @@ window.Controls = (() => {
         return node;
     }
 
+    /** 清空后放进这些子节点。不用 Element.replaceChildren：老 WebView（Chromium 86 以前）没有，调用会抛异常 */
+    function setChildren(parent, ...children) {
+        parent.textContent = '';
+        for (const child of children) parent.appendChild(child);
+    }
+
     /** 代码里给滑块赋值：同时更新已走过部分的颜色 */
     function setRange(input, value) {
         input.value = value;
@@ -56,5 +62,5 @@ window.Controls = (() => {
         return { set };
     }
 
-    return { el, setRange, bindRange, segmented };
+    return { el, setChildren, setRange, bindRange, segmented };
 })();

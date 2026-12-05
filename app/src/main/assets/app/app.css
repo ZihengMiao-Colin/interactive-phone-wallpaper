@@ -6,6 +6,9 @@
  * 壁纸页顶栏 = 桌面标题栏（K 图标 + Kirie + 中文小字）；
  * 页面标题：左边 8px 粗色条 + 宋体大字 + 英文小字（.en）；分组标题：左边 4px 色条 + 黑体，不配英文。
  * 压在图片上的东西（预览上的提示、裁剪框）固定用夜间颜色，不跟日间变浅。
+ *
+ * 要在老 WebView（Chromium 71 起）上能用：不用 inset、aspect-ratio、*-inline / *-block 这类新属性
+ * （OldWebViewCompatTest 会拦）；flex 的 gap、:focus-visible 不支持时的退路在 compat.css。
  * ============================================================================ */
 
 * { box-sizing: border-box; }
@@ -39,7 +42,10 @@ button { color: inherit; }
 }
 .page {
     position: absolute;
-    inset: 0;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    left: 0;
     overflow-y: auto;
     overscroll-behavior: contain;
     padding: 0 16px 28px;
@@ -245,7 +251,10 @@ button { color: inherit; }
     --b: var(--text-2);
     --l: 12px;
     position: absolute;
-    inset: -7px;
+    top: -7px;
+    right: -7px;
+    bottom: -7px;
+    left: -7px;
     pointer-events: none;
     background:
         linear-gradient(var(--b), var(--b)) left top / var(--l) 1px,
@@ -258,16 +267,18 @@ button { color: inherit; }
         linear-gradient(var(--b), var(--b)) right bottom / 1px var(--l);
     background-repeat: no-repeat;
 }
+/* 宽 = 高 × 屏幕宽高比（--screen-aspect 由 wallpaper-page.js 设）；不用 aspect-ratio，老 WebView 不认识，宽度会变成 0 */
 .preview {
+    --h: 52vh;
     position: relative;
-    aspect-ratio: var(--screen-aspect, 0.4615);
+    width: calc(var(--h) * var(--screen-aspect, 0.4615));
+    height: var(--h);
     overflow: hidden;
     border: 1px solid var(--line-strong);
     background: #000;
     touch-action: none;
 }
-.preview.big { height: 52vh; }
-.preview.small { height: 34vh; }
+.preview.small { --h: 34vh; }
 .preview canvas { display: block; }
 /* 预览上的提示压在任意图片上：固定用夜间的颜色 */
 .preview .hint {
@@ -291,7 +302,10 @@ button { color: inherit; }
 .preview .veil,
 .preview .empty-state {
     position: absolute;
-    inset: 0;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    left: 0;
     z-index: 1;
     display: none;
     place-items: center;
@@ -362,7 +376,10 @@ svg.i.spin { animation: spin 1s linear infinite; }
 /* 顶栏和底部说明跟主题走；中间放图片的区域保持黑底，框和角点压在任意画面上，固定用夜间的青色 */
 #crop-overlay {
     position: fixed;
-    inset: 0;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    left: 0;
     z-index: 20;
     display: flex;
     flex-direction: column;
@@ -401,8 +418,22 @@ svg.i.spin { animation: spin 1s linear infinite; }
     position: absolute;
     pointer-events: none;
 }
-#crop-box::before { inset: 0 33.33%; border-inline: 1px solid rgba(255, 255, 255, 0.22); }
-#crop-box::after { inset: 33.33% 0; border-block: 1px solid rgba(255, 255, 255, 0.22); }
+#crop-box::before {
+    top: 0;
+    bottom: 0;
+    left: 33.33%;
+    right: 33.33%;
+    border-left: 1px solid rgba(255, 255, 255, 0.22);
+    border-right: 1px solid rgba(255, 255, 255, 0.22);
+}
+#crop-box::after {
+    top: 33.33%;
+    bottom: 33.33%;
+    left: 0;
+    right: 0;
+    border-top: 1px solid rgba(255, 255, 255, 0.22);
+    border-bottom: 1px solid rgba(255, 255, 255, 0.22);
+}
 /* 角点画在框里面：框贴着图片边时也不会被裁掉一半 */
 .crop-handle { position: absolute; z-index: 1; width: 20px; height: 20px; border: 0 solid #18d1ff; }
 .crop-handle.tl { left: 0; top: 0; border-width: 3px 0 0 3px; }
