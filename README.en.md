@@ -21,9 +21,9 @@ The Windows version lives in [interactive-desktop-wallpaper](https://github.com/
 ## Requirements
 
 - Android 7.0 (API 24) or later with OpenGL ES 2.0; works without a gyroscope (it just won't react to tilting).
-- Android System WebView 111 or later (needed by the UI styles; WebView updates itself through the app store).
+- Android System WebView 71 or later. Phones without Google Play often keep the WebView they shipped with; the UI has fallbacks for older versions (tested by emulation on a desktop browser).
 - Android only: iPhones don't allow third-party live wallpapers.
-- Tested on a Xiaomi 24129PN74C, Android 16 (HyperOS), WebView 157. Other brands use standard Android APIs but have not been tested.
+- Tested on a Xiaomi 24129PN74C, Android 16 (HyperOS), WebView 158. Other brands use standard Android APIs but have not been tested.
 
 ## Install
 

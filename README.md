@@ -21,9 +21,9 @@ Kirie（日语"切り絵"，剪纸画）是安卓手机上的伪 3D 视差动态
 ## 系统要求
 
 - Android 7.0（API 24）及以上，支持 OpenGL ES 2.0；没有陀螺仪也能用（只是不会随倾斜动）。
-- Android System WebView 111 及以上（界面样式要用；WebView 会跟着应用商店自动更新）。
+- Android System WebView 71 及以上。没有 Google Play 的手机 WebView 常常停在出厂版本，界面对老版本做了兼容（在电脑上模拟测过）。
 - 只有安卓版：iPhone 不允许第三方应用做动态壁纸。
-- 实测机型：小米 24129PN74C，Android 16（澎湃 OS），WebView 157。其他品牌按安卓标准接口实现，没有实测。
+- 实测机型：小米 24129PN74C，Android 16（澎湃 OS），WebView 158。其他品牌按安卓标准接口实现，没有实测。
 
 ## 安装
 
