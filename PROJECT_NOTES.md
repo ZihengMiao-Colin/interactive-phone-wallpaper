@@ -165,7 +165,9 @@ docs/superpowers/                设计文档和实施计划
 - **闪退后问**：`Application` 里装的崩溃处理同步写堆栈、留 `logs/crash_pending` 标记；Android 11 起再看系统的进程退出记录（崩溃、底层崩溃、应用无响应）。`MainActivity` 启动时判断，弹系统对话框问一次；检查完就把"上次检查时间"（prefs `diagnostics`）更新成现在。第一次装上带这个功能的版本时不为以前的闪退弹。被系统杀后台、用户划掉不弹，只写进报告。
 - **报告**：`cacheDir/reports/Kirie-诊断报告-<时间>.txt`，UTF-8 带 BOM、CRLF，只留 3 份。内容：基本信息（含厂商系统版本，读 `getprop`）、WebView、显卡（页面初始化渲染引擎时通过 `window.onGpuInfo` → 桥存进 prefs，界面坏了以后也有上次的值）、屏幕、内存和存储、壁纸状态（含当前桌面应用，清单里加了 `<queries>`）、配置、最近 10 次退出记录（ANR 带 trace 前 200 行）、最近 30 条警告和错误、日志最后 1500 行、本进程 logcat 最后 1000 行。每节单独兜住异常，失败写"读取失败"。
 - **入口**：设置页"问题反馈"两行（生成诊断报告 / 到 GitHub 反馈）、长按桌面图标的快捷菜单（`res/xml/shortcuts.xml`，Android 7.1 起）、闪退对话框。都是启动 `DiagnosticsActivity`（透明底的小卡片"正在生成诊断报告…"，不带 WebView），好了弹分享面板（`FileProvider`，authority `<包名>.diagnostics`）或另存到"下载/Kirie"（Android 10 起）再打开 GitHub 新建 issue 页面（地址 ≤ 6000 字符，正文带基本信息和最近 5 条错误）。
-- **测法**：单元测试覆盖日志文件、闪退判断、报告拼装、GitHub 地址、厂商系统识别（`diag/` 下 3 个测试类，22 个）。浏览器开发预览里设置页两个按钮只弹"（预览）"提示条，主界面加载后控制台有 `[Bridge] reportGpu`。真机上要看：设置页两个按钮、分享到微信、GitHub 页面、长按图标入口；调试版里故意抛异常或让页面报错，重开后对话框只出现一次，报告里有那条堆栈和那行 JS 报错。**这些还没在真机上测过**（当时没连手机）。
+- **测法**：单元测试覆盖日志文件、闪退判断、报告拼装、GitHub 地址、厂商系统识别（`diag/` 下 3 个测试类，22 个）。浏览器开发预览里设置页两个按钮只弹"（预览）"提示条，主界面加载后控制台有 `[Bridge] reportGpu`。真机上要看：设置页两个按钮、分享到微信、GitHub 页面、长按图标入口；调试版里故意抛异常或让页面报错，重开后对话框只出现一次，报告里有那条堆栈和那行 JS 报错。
+- **真机（2026-12-05，小米 24129PN74C / HyperOS OS3.0 / Android 16 / WebView 158，正式密钥签名覆盖安装，数据保留）**：长按图标的快捷方式已注册（`adb shell cmd shortcut get-shortcuts --user 0 com.wallpaper.live3d`）；装上后第一次打开不弹对话框；`am start -n com.wallpaper.live3d/.diag.DiagnosticsActivity --es mode share|github` 两种模式都正常：分享面板里是"Kirie-诊断报告-…txt"，GitHub 模式另存到 `/sdcard/Download/Kirie/` 并打开浏览器（手机浏览器没登录 GitHub 时先跳登录页）。拉回来的报告带 BOM、全是 CRLF，各节都读到了（HyperOS OS3.0、Adreno 830、桌面应用 com.miui.home、退出记录、本进程 logcat）。`adb shell am crash com.wallpaper.live3d` 在这台手机上是让 WebView 渲染进程崩溃：日志记了"WebView 渲染进程退出：崩溃"，系统退出记录是"底层崩溃"，再打开 App 弹对话框；强行停止后再打开不再弹。真机测试时发现时区写成了 `America/Toronto`（能看出城市），改成只写 UTC 偏移。小米不让 adb 模拟点击，设置页两个按钮、长按图标、对话框按钮、分享到微信、GitHub 登录后的页面由用户手动测过，都正常；Java 层崩溃那条路（`[Crash]` 堆栈 + 标记）在正式版上没法用 adb 触发，没测到。
+- `adb` 在 Git Bash 里访问 `/sdcard/...` 要先 `export MSYS_NO_PATHCONV=1`。
 
 ## 6. 已知但没做
 
