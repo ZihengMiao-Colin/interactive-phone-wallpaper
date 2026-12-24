@@ -5,6 +5,7 @@
  *   ?fail=depth  生成深度图失败
  *   ?active=0    本应用不是当前桌面壁纸
  *   ?xiaomi=0    不是小米手机
+ *   ?pick=video  "选择图片或视频"选到的是视频（默认是图片）；bad 选到放不了的视频；toobig 视频太大
  *   ?theme=dark|light|system  界面主题（默认 dark）
  *   ?dark=0      系统是浅色（"跟随系统"时用，默认深色）
  */
@@ -32,11 +33,17 @@ window.Bridge = (() => {
             saveConfig: (partial) => native.saveConfig(JSON.stringify(partial)),
             /** 存界面主题并让原生层换系统栏颜色；返回系统当前是不是深色 */
             setTheme: (value) => native.setTheme(value),
-            openImagePicker: () => native.openImagePicker(),
+            /** 选图片或视频，结果回调 window.onImageSelected / onVideoSelected */
+            openMediaPicker: () => native.openMediaPicker(),
             saveCroppedImage: (picked, dataUrl) => native.saveCroppedImage(picked, dataUrl),
             discardPickedImage: (picked) => native.discardPickedImage(picked),
+            /** 保存从视频里取的一帧，返回文件名（失败是空字符串），给 generateDepth 用 */
+            saveVideoFrame: (dataUrl) => native.saveVideoFrame(dataUrl),
+            /** 只留桌面正在用的和选中的文件，其余删掉 */
+            cleanUnused: (image, depth) => native.cleanUnused(image, depth),
             generateDepth: (image, blurRadius) => native.generateAIDepthMap(image, blurRadius),
             applyWallpaper: (image, depth) => native.applyWallpaper(image, depth),
+            applyVideoWallpaper: (video, depth, effect, crop) => native.applyVideoWallpaper(video, depth, effect, crop ? JSON.stringify(crop) : ''),
             openLiveWallpaperPicker: () => native.openLiveWallpaperPicker(),
             getStatus: () => parse(native.getStatus(), NO_STATUS),
             getPlatformInfo: () => parse(native.getPlatformInfo(), {}),
@@ -65,7 +72,7 @@ window.Bridge = (() => {
     const config = {
         parallaxMultiplier: 10, smoothness: 0.05, focusDepth: 0.5,
         deadZoneDeg: 3, maxTiltDeg: 30, blurRadius: 5,
-        currentImage: 'sample.jpg', depthFile: 'sample-depth.png',
+        wallpaper: { type: 'image', file: 'sample.jpg', depth: 'sample-depth.png', effect: 'depth', crop: null },
         theme: query.get('theme') || 'dark',
     };
     /** 裁剪结果：文件名 → dataUrl */
@@ -83,8 +90,27 @@ window.Bridge = (() => {
             console.log('[Bridge] setTheme', value);
             return systemDark;
         },
-        openImagePicker() {
-            setTimeout(() => window.onImageSelected && window.onImageSelected('sample-src.jpg'), 300);
+        openMediaPicker() {
+            const pick = query.get('pick');
+            if (!pick) {
+                setTimeout(() => window.onImageSelected('sample-src.jpg'), 300);
+                return;
+            }
+            window.onVideoImport(0);
+            if (pick === 'toobig') {
+                setTimeout(() => window.onVideoSelected(null, '视频超过 2 GB，换个短一点的试试'), 300);
+                return;
+            }
+            for (let p = 10; p <= 100; p += 10) setTimeout(() => window.onVideoImport(p), p * 8);
+            setTimeout(() => window.onVideoSelected(pick === 'bad' ? 'sample.jpg' : 'sample-video.mp4', null), 900);
+        },
+        saveVideoFrame(dataUrl) {
+            const name = 'frame_' + Date.now() + '.jpg';
+            files[name] = dataUrl;
+            return name;
+        },
+        cleanUnused(image, depth) {
+            console.log('[Bridge] cleanUnused 保留', image, depth);
         },
         saveCroppedImage(picked, dataUrl) {
             const name = 'wp_' + Date.now() + '.jpg';
@@ -104,8 +130,12 @@ window.Bridge = (() => {
             }, 350 * steps.length);
         },
         applyWallpaper(image, depth) {
-            config.currentImage = image;
-            config.depthFile = depth;
+            config.wallpaper = { type: 'image', file: image, depth, effect: 'depth', crop: null };
+            return wallpaperActive;
+        },
+        applyVideoWallpaper(video, depth, effect, crop) {
+            config.wallpaper = { type: 'video', file: video, depth, effect, crop };
+            console.log('[Bridge] applyVideoWallpaper', JSON.stringify(config.wallpaper));
             return wallpaperActive;
         },
         openLiveWallpaperPicker() {

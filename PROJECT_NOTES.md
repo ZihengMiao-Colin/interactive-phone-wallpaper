@@ -6,7 +6,7 @@
 
 ## 1. 一句话概括
 
-Kirie 壁纸（和桌面版同名，Kirie 是日语"切り絵"，剪纸画）的 Android 版，动态壁纸：选一张图片 → 按屏幕比例裁剪 → 手机本地用 Depth Anything V2（ONNX Runtime，CPU）生成深度图 → 壁纸服务里的 WebView 用 Pixi.js 自定义 2.5D 视差着色器全屏绘制 → 重力传感器驱动视差，倾斜手机时画面按远近错开。
+Kirie 壁纸（和桌面版同名，Kirie 是日语"切り絵"，剪纸画）的 Android 版，动态壁纸：选一张图片（或一个视频，见 §5.6）→ 按屏幕比例裁剪 → 手机本地用 Depth Anything V2（ONNX Runtime，CPU）生成深度图 → 壁纸服务里的 WebView 用 Pixi.js 自定义 2.5D 视差着色器全屏绘制 → 重力传感器驱动视差，倾斜手机时画面按远近错开。
 
 ## 2. 技术栈与运行
 
@@ -20,12 +20,12 @@ Kirie 壁纸（和桌面版同名，Kirie 是日语"切り絵"，剪纸画）的
 
 - 构建：`./gradlew assembleDebug`，APK 在 `app/build/outputs/apk/debug/`。装到手机：`adb install -r app/build/outputs/apk/debug/app-debug.apk`。正式版和发布见 §7。
 - 停帧检查：调试版壁纸每秒往 logcat 打一次帧数，`adb logcat -s "[WallpaperJS]"`，手机放平几秒后应为 `fps=0`。
-- **浏览器开发预览**（没有手机也能看界面和渲染）：`.claude/launch.json` 里的 `phone-dev`（用桌面项目 venv 的 Python 在仓库根目录起 `http.server 8766`），打开
+- **浏览器开发预览**（没有手机也能看界面和渲染）：`.claude/launch.json` 里的 `phone-dev`（用桌面项目 venv 的 Python 跑 `dev/serve.py 8766`：支持分段请求、不让浏览器缓存；换成 `python -m http.server` 视频不能跳转和循环），打开
   - 主界面：`http://localhost:8766/app/src/main/assets/app/app.html`（手机视口看）
-  - 壁纸页：`http://localhost:8766/app/src/main/assets/wallpaper/wallpaper.html`，在控制台执行 `startWallpaper('/dev/sample.jpg', '/dev/sample-depth.png')`
-  - 不在 App 里时 `app/bridge.js` 用假实现，数据来自 `dev/`；URL 参数：`?fail=depth`（生成失败）、`?active=0`（本应用不是壁纸）、`?xiaomi=0`（非小米）、`?theme=dark|light|system`（界面主题）、`?dark=0`（模拟系统是浅色）
+  - 壁纸页：`http://localhost:8766/app/src/main/assets/wallpaper/wallpaper.html`，在控制台执行 `startWallpaper({ type: 'image', url: '/dev/sample.jpg', depthUrl: '/dev/sample-depth.png', motion: 'depth', crop: null })`，视频用 `startWallpaper({ type: 'video', url: '/dev/sample-video.mp4', depthUrl: null, motion: 'none', crop: null })`
+  - 不在 App 里时 `app/bridge.js` 用假实现，数据来自 `dev/`；URL 参数：`?fail=depth`（生成失败）、`?active=0`（本应用不是壁纸）、`?xiaomi=0`（非小米）、`?theme=dark|light|system`（界面主题）、`?dark=0`（模拟系统是浅色）、`?pick=video|bad|toobig`（选到视频 / 放不了的视频 / 太大的视频）
   - 浏览器窗格隐藏时 rAF 被节流、截图可能错位，验证时用 DOM 测量或手动推 ticker（`CoreEngine.getApp().ticker.update(t)`）；换页的渐显动画也会卡在半透明，截图前 `document.getAnimations().forEach(a => a.finish())`
-  - `http.server` 会让浏览器缓存旧的 CSS / JS，改完先 `fetch(url, { cache: "reload" })` 刷一遍再重新加载
+  - 窗格显示不出来、又要看真实动画时，用本机 Edge 无头模式（`--headless=new --remote-debugging-port=…`）加 DevTools 协议跑，rAF 和 `requestVideoFrameCallback` 都正常
   - 模拟老 WebView：打开 `http://localhost:8766/app/src/main/assets/app/`（目录页），把 `dev/old-webview.js` 贴进控制台执行，页面按老版本不认识的 CSS / `replaceChildren` 都失效的样子重写一遍
 
 ## 3. 文件地图
@@ -35,7 +35,7 @@ app/src/main/
 ├── java/com/wallpaper/live3d/
 │   ├── MainActivity.kt          主界面：WebView、全面屏 inset、界面主题（系统栏和底色）、前台时陀螺仪推给预览、回前台通知页面、跳动态壁纸预览页
 │   ├── Wallpaper3DApp.kt        进程启动：装日志和崩溃处理，写一行启动分隔
-│   ├── config/ConfigManager.kt  SharedPreferences：参数（带范围钳位）、界面主题、setWallpaper、监听器（壁纸服务实时同步靠它）
+│   ├── config/ConfigManager.kt  SharedPreferences：参数（带范围钳位）、界面主题、setWallpaper / setVideoWallpaper、监听器（壁纸服务实时同步靠它）
 │   ├── diag/                    诊断报告和问题反馈（§5.5）
 │   │   ├── DiagLog.kt / LogFile.kt      日志：logcat + filesDir/logs/app.log（512 KB 轮换），后台线程写
 │   │   ├── CrashHandler.kt / CrashCheck.kt / CrashPrompt.kt   Java 层崩溃标记、闪退判断（纯函数）、启动时检查
@@ -46,17 +46,20 @@ app/src/main/
 │   ├── depth/
 │   │   ├── DepthProcessing.kt   深度图数值处理（纯函数）— 移植自桌面 src/depth/processing.js，结果逐值一致
 │   │   └── DepthEstimator.kt    解码（大图降采样）→ 518×518 → ONNX → 后处理 → depth_<时间戳>.png，分阶段报进度
-│   ├── ui/AppBridge.kt          主界面 JS 桥：选图 / 裁剪 / 生成 / 应用壁纸 / 状态，文件名校验
-│   ├── ui/WebViewSetup.kt       WebViewAssetLoader：/assets/ → assets，/local/ → filesDir
+│   ├── ui/AppBridge.kt          主界面 JS 桥：选图 / 导入视频 / 裁剪 / 生成 / 应用壁纸 / 状态，文件名校验
+│   ├── ui/WebViewSetup.kt       WebViewAssetLoader：/assets/ → assets，/local/ → filesDir；视频走 RangedFile
+│   ├── ui/RangedFile.kt         本地视频的分段读取（Range → 206），流的约定见文件头
 │   ├── util/SensorHelper.kt     重力传感器：节流 + 去抖，死区 / 最大倾斜每次读配置，pushLatest
 │   ├── util/TiltMath.kt         倾斜归一化、TiltDebouncer（纯函数，有测试）
 │   ├── util/WallpaperFiles.kt   文件命名（带时间戳）和清理没被引用的旧文件
+│   ├── util/VideoImport.kt      导入视频：判断类型、检查大小和空间、带进度复制（纯函数，有测试）
 │   └── wallpaper/
 │       ├── LiveWallpaperService.kt  壁纸服务：VirtualDisplay + WebView、传感器、配置变化实时推给 JS
 │       └── WallpaperBridge.kt       壁纸页 JS 桥（只读配置、日志、isDebug）
 └── assets/
     ├── shared/                  主界面预览和壁纸共用
-    │   ├── core_engine.js       渲染引擎：视差滤镜、Cover、空闲停帧、帧率上限 60、WebGL 丢失恢复
+    │   ├── core_engine.js       渲染引擎：视差滤镜、Cover、空闲停帧、帧率上限 60、WebGL 丢失恢复；图片和视频都由一个 source 对象描述
+    │   ├── video-source.js      视频 → Pixi 纹理（播放、逐帧更新、释放），取一帧
     │   ├── shaders.js           视差着色器（节选自桌面 renderer/shaders.js）
     │   ├── parallax-math.js     Cover 映射、视差公式（复制自桌面）
     │   ├── frame-pacing.js      空闲停帧判断（复制自桌面）
@@ -81,15 +84,15 @@ app/src/main/
     └── models/                  ONNX 模型（不进 git）
 app/src/main/res/                名字（strings.xml）、启动图标（drawable/ic_launcher_*，K 字取自桌面 assets/icon.svg）、
                                  启动底色（values/ 夜间、values-notnight-v31/ 日间）
-dev/                             浏览器开发预览用的示例图和深度图、模拟老 WebView 的 old-webview.js
+dev/                             浏览器开发预览用的示例图、深度图、示例视频、静态服务器 serve.py，模拟老 WebView 的 old-webview.js
 docs/superpowers/                设计文档和实施计划
 ```
 
-**和桌面同步的文件**（文件头有来源注释，改一边要改另一边）：`shared/parallax-math.js`、`frame-pacing.js`、`config-sync.js`（内容逐字复制，只多一行注释；桌面有的文件是 CRLF，核对用 `diff --strip-trailing-cr`）、`shared/shaders.js`（节选）、`DepthProcessing.kt`（移植，测试里的 Pillow 对照数据也来自桌面）。`ui/tokens.css`（复制后改了主题选择器、触控尺寸、字体和悬停，见文件头）、`ui/fonts/`、`ui/icon.svg`（原样复制）、`res/drawable/ic_launcher_foreground.xml`（路径取自桌面 `assets/icon.svg`）；`ui/icons.js`、`app/app.css` 是照桌面改的。夜间 / 日间的 `--ink`、`--bg` 还写在 `res/values*/colors.xml` 和 `MainActivity` 里，改色要几处一起改。
+**和桌面同步的文件**（文件头有来源注释，改一边要改另一边）：`shared/parallax-math.js`、`frame-pacing.js`、`config-sync.js`（内容逐字复制，只多一行注释；桌面有的文件是 CRLF，核对用 `diff --strip-trailing-cr`）、`shared/shaders.js`（节选；裁剪的做法和桌面不同，见 §5.6）、`DepthProcessing.kt`（移植，测试里的 Pillow 对照数据也来自桌面）。`ui/tokens.css`（复制后改了主题选择器、触控尺寸、字体和悬停，见文件头）、`ui/fonts/`、`ui/icon.svg`（原样复制）、`res/drawable/ic_launcher_foreground.xml`（路径取自桌面 `assets/icon.svg`）；`ui/icons.js`、`app/app.css` 是照桌面改的。夜间 / 日间的 `--ink`、`--bg` 还写在 `res/values*/colors.xml` 和 `MainActivity` 里，改色要几处一起改。
 
 ## 4. 核心流程
 
-- **选择和应用分开**：选图（复制成 `pick_*`）→ 裁剪（存成 `wp_*.jpg`，删 pick）→ 生成深度图（`depth_*.png`）都只改界面里的"选中"状态；点"应用壁纸"才写配置 `currentImage` / `depthFile`。本应用已是壁纸时壁纸服务监听到配置变化马上热替换；不是时跳到本应用的动态壁纸预览页。App 启动时删掉没被配置引用的旧图片和深度图。
+- **选择和应用分开**：选图（复制成 `pick_*`）→ 裁剪（存成 `wp_*.jpg`，删 pick）都只改界面里的"选中"状态；点主按钮才写配置 `currentImage` / `depthFile`。主按钮只有一个（2026-12-23 起，之前"生成深度图"和"应用壁纸"是两个，用户反馈生成完常忘记点应用）：要生成时是"生成并应用"，生成好自动应用；深度图已经有了、只是没应用时是"应用壁纸"；正在用的图也能"重新生成并应用"。判断在 `wallpaper-page.js` 的 `nextStep()`。生成完预览不自动切到深度图（和桌面不同，用户要求）。生成期间切到后台、本应用又还不是壁纸时，等回到前台再打开系统页面（系统不让后台应用跳页面）。本应用已是壁纸时壁纸服务监听到配置变化马上热替换；不是时跳到本应用的动态壁纸预览页。App 启动时、每次导入新图片或视频后，删掉没用到的旧图片、旧视频和深度图。
 - **桌面壁纸不跟手指**：壁纸只跟陀螺仪和桌面左右滑页（`onOffsetsChanged`）。1.2.0 及以前壁纸服务开着触摸事件，把手指位置当倾斜推给画面，桌面上点图标、点空白处壁纸都会跳（2026-11-29 去掉，连同 `SensorHelper.pushLatest` 和 JS 里没生效的 `setupTouchFallback`）。App 里预览的"按住拖动"是另一回事，保留。真机（小米 24129PN74C，正式密钥签名覆盖安装）：手机平放在桌面上点击，壁纸进程 0 帧；拿起来倾斜正常渲染。测法：`adb shell dumpsys gfxinfo com.wallpaper.live3d` 的 `Total frames rendered` 当帧计数（静止时不变），`dumpsys input` 的 `RecentQueue` 看最近触摸的时间（`age`）；Git Bash 里调 `adb shell getevent ... /dev/input/...` 要先 `export MSYS_NO_PATHCONV=1`，不然路径会被改写。
 - **参数同步**：视差页拖滑块 → 预览马上变 + 节流保存 → 壁纸服务的 SharedPreferences 监听器把强度 / 跟手程度 / 对焦深度推给壁纸页；静止范围 / 最大倾斜由 SensorHelper 每次事件读配置。壁纸不可见期间的变化在变可见时补推。
 - **空闲停帧**：传感器去抖（变化 < 0.01 不推），引擎在倾斜收敛后再过 30 帧停 ticker，有新输入、参数变化、换图、resume 时唤醒。
@@ -169,12 +172,28 @@ docs/superpowers/                设计文档和实施计划
 - **真机（2026-12-05，小米 24129PN74C / HyperOS OS3.0 / Android 16 / WebView 158，正式密钥签名覆盖安装，数据保留）**：长按图标的快捷方式已注册（`adb shell cmd shortcut get-shortcuts --user 0 com.wallpaper.live3d`）；装上后第一次打开不弹对话框；`am start -n com.wallpaper.live3d/.diag.DiagnosticsActivity --es mode share|github` 两种模式都正常：分享面板里是"Kirie-诊断报告-…txt"，GitHub 模式另存到 `/sdcard/Download/Kirie/` 并打开浏览器（手机浏览器没登录 GitHub 时先跳登录页）。拉回来的报告带 BOM、全是 CRLF，各节都读到了（HyperOS OS3.0、Adreno 830、桌面应用 com.miui.home、退出记录、本进程 logcat）。`adb shell am crash com.wallpaper.live3d` 在这台手机上是让 WebView 渲染进程崩溃：日志记了"WebView 渲染进程退出：崩溃"，系统退出记录是"底层崩溃"，再打开 App 弹对话框；强行停止后再打开不再弹。真机测试时发现时区写成了 `America/Toronto`（能看出城市），改成只写 UTC 偏移。小米不让 adb 模拟点击，设置页两个按钮、长按图标、对话框按钮、分享到微信、GitHub 登录后的页面由用户手动测过，都正常；Java 层崩溃那条路（`[Crash]` 堆栈 + 标记）在正式版上没法用 adb 触发，没测到。
 - `adb` 在 Git Bash 里访问 `/sdcard/...` 要先 `export MSYS_NO_PATHCONV=1`。
 
+## 5.6 视频壁纸（2026-12-23）
+
+照桌面版的视频壁纸给手机加一套。设计 `docs/superpowers/specs/2026-12-23-video-wallpaper-design.md`，计划 `docs/superpowers/plans/2026-12-23-video-wallpaper.md`。
+- **流程**：同一个按钮选图片或视频 → 视频复制成 `vid_<时间戳>.<扩展名>`（显示进度；超过 2 GB、复制后剩不到 200 MB 时拒绝）→ 取时长 30% 处一帧进裁剪界面，只记区域、不重新编码 → 选效果 → 应用。
+- **三种效果**：不动（默认）、3D 视差（取裁剪后的那一帧存成 `frame_*.jpg` 生成深度图，整段共用，用完删）、整体平移（画面放大一点留余量，倾斜和桌面滑页合起来限制在 ±1）。后两者公式就是桌面的 `motionParams` / `panCover`。
+- **和桌面不同的**：①视频复制进 App（系统给的读取授权重启就没了）；②一直静音（有声播放会抢音频焦点，打断用户听歌）；③没有"我的壁纸"列表；④裁剪：桌面在整幅画面的坐标里算，这里视差全在裁剪后的坐标里算，取色时才用 `uImageScale` / `uImageOffset` 换回原视频，因为竖屏裁横屏视频只留约 1/4 宽，整幅生成的深度图会太粗。
+- **分段读取**：`WebViewAssetLoader` 不管 Range，一律回 200，视频就不能跳转和循环，所以 `vid_*` 由 `RangedFile` 回 206。WebView 会**自己**按起点跳过前面的字节，流要从文件开头给、在终点结束，不要自己先跳、也不要写 Content-Length（查 Chromium 源码得出，2018 年版和现在的一致）。
+- **画面更新**：引擎停帧时，视频每出一帧（`requestVideoFrameCallback`）画一次；Chromium 83 以前没有这个接口，退回看播放位置，至少走 0.03 秒才画（`currentTime` 每次屏幕刷新都变，不限制会按屏幕刷新率重画）。
+- **省电**：看不见时视频暂停；设置页上预览也暂停；`onStop` 销毁时释放解码器。老 WebView（Chromium 74 的源码如此）有视频在播就让屏幕常亮，壁纸的 WebView 忽略 `setKeepScreenOn`。停在桌面时视频一直在播，比图片（0 帧）费电。
+- **出错**：放不了的视频导入时就提示换格式并删掉；播放中途出错或初始化失败，下次变可见时重新加载一次。`CoreEngine.load` 加了序号保护，快速连续换壁纸时过时的加载会作废。
+- **验证**：单元测试 96 个全过，`assembleDebug` 通过；浏览器（Edge 无头模式）里测了：循环、暂停 / 恢复、三种效果、平移到底不露边（去掉余量会拉伸 93 列，能查出来）、图片静止仍是 0 帧、来回切换只剩一个视频、WebGL 丢失恢复、切后台、取消裁剪、放不了和太大的视频、竖拍（带旋转标记）的视频、没有 `requestVideoFrameCallback` 的情况。
+- **真机（2026-12-23，小米 24129PN74C / 澎湃 OS 4.0 / Android 17 / WebView 159，单独包名的测试版）**：①导入（进度到 100%）、取帧、裁剪、循环播放都正常，竖拍 1080p 方向对，稳定 30 帧；4K60 HEVC HDR（HLG）能放，桌面上约 56 帧，个别帧丢掉；②「生成并应用」从点下去到应用好约 1.5～2.5 秒，视图留在原图；③在 App 里时桌面那边的视频暂停（0 帧），回桌面接着放；锁屏时 0 帧、不解码，解锁后 1 秒内继续；④没有让屏幕常亮的锁；⑤放不了的文件提示换格式；导入到一半切出去，回来再弹裁剪，不会误报超时；⑥桌面上播放时占用（单个核算 100%）：1080p30 加 3D 视差约 46% + 网页渲染进程 26%，4K60 约 65% + 37%。
+- **真机测出来修掉的**：手机上 `seeked` 事件比新画面早十来毫秒，马上取帧拿到的是视频开头那一帧（裁剪界面和深度图都会用错画面）。现在跳转后等 `requestVideoFrameCallback` 报上那个位置的画面再取，最多等 0.5 秒（`VideoSource` 的 `seek`）。电脑上的 Edge 不会出现这个问题，要在真机上才看得到。
+- **还没测的**：长时间播放的发热和耗电；HDR 视频的颜色和相册里比差多少；老 WebView 的真机。
+- **真机测试时要注意**：连着 DevTools 调试时 WebView 会让屏幕常亮，查 `mHoldScreenWindow` 前先断开；`am force-stop` 会让系统把壁纸换回默认的；页面在后台时定时器会被冻住，采样要在电脑这边计时。
+
 ## 6. 已知但没做
 
 - 模型在 assets 和 `filesDir/models/` 各存一份（每次初始化还会重新复制），首次生成慢、多占约 100MB。
 - 默认视差强度 10、去抖阈值 0.01、桌面滑动偏移权重 0.33 是按桌面和推算定的，真机手感不对再调。
-- 审查时记下、没修的小问题：`SensorHelper.start()` 不重置去抖基准（壁纸页重新加载后手机静止时画面停在中间，动一下就好）；`CoreEngine.load` 没有序号保护（极快连续换图可能显示旧图）；`resizeRgb8` 多复制一份 RGB；缺少后处理随机输入的桌面逐值对照测试；回前台时即使引擎还在也会重新上传纹理；裁剪框四角看起来能拖其实不能。
-- 旧代码就有、这轮没碰：选图在主线程复制（云端大图可能卡顿）；不支持 HEIC；没有处理 WebView 渲染进程崩溃（`onRenderProcessGone`）。
+- 审查时记下、没修的小问题：`SensorHelper.start()` 不重置去抖基准（壁纸页重新加载后手机静止时画面停在中间，动一下就好）；`resizeRgb8` 多复制一份 RGB；缺少后处理随机输入的桌面逐值对照测试；回前台时即使引擎还在也会重新上传纹理；裁剪框四角看起来能拖其实不能。
+- 旧代码就有、这轮没碰：选图片在主线程复制（云端大图可能卡顿；视频在后台复制）；不支持 HEIC；没有处理 WebView 渲染进程崩溃（`onRenderProcessGone`）。
 - 启动图标只有 `mipmap-anydpi-v26`（自适应图标），minSdk 24，Android 7.x 的手机上没有对应图标（一直如此）。
 - 老 WebView（Chromium 105 以前）不认识 `:has()`：`.chip:has(svg.i)` 失效，带图标的状态标签会同时显示小方点（现在没有带图标的标签）。悬停用的几个 `color-mix()` 变量在老版本上是透明的（手机上不触发悬停）。
 - 悬浮窗权限相关的旧代码（`SYSTEM_ALERT_WINDOW`、`requestOverlayPermission`）界面上没有入口，没动。
@@ -198,5 +217,5 @@ docs/superpowers/                设计文档和实施计划
 - **步骤**：
   1. `app/build.gradle.kts` 改 `versionCode`（每次加 1）和 `versionName`；README、本文件里提到的版本号跟着改。
   2. `./gradlew testDebugUnitTest assembleRelease`，把 `app/build/outputs/apk/release/app-release.apk` 复制成 `dist/Kirie-<版本>.apk`（`dist/` 不进 git）。
-  3. 装到手机上走一遍：选图、裁剪、生成深度图、应用壁纸、设成桌面壁纸、切主题。
+  3. 装到手机上走一遍：选图、裁剪、生成并应用、设成桌面壁纸、切主题。
   4. 合并到 `main`、推送，打 tag `v<版本>`，`gh release create v<版本> dist/Kirie-<版本>.apk --title "Kirie 壁纸（安卓）v<版本>" --notes-file <说明>`。说明的格式照桌面版 Release：开头一句介绍、更新内容、功能、安装（含"允许安装未知应用"和小米纯净模式）、系统要求。

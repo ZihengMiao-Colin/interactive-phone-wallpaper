@@ -17,8 +17,11 @@ import org.json.JSONObject
  *   maxTiltDeg (float)         - 最大倾斜, 默认 30.0 (10~60)
  *   blurRadius (int)           - 边缘平滑, 默认 5 (0~30)
  *   blurRadiusVersion (int)    - 边缘平滑默认值从 8 改成 5 的标记（见 blurRadius()）
- *   currentImage (string)      - 桌面壁纸正在用的图片文件名（只有"应用壁纸"时写）
+ *   currentImage (string)      - 桌面壁纸正在用的图片或视频文件名（只有"应用壁纸"时写）
  *   depthFile (string)         - 桌面壁纸正在用的深度图文件名（同上）
+ *   wallpaperType (string)     - image | video，没有就是 image（1.3.0 及以前没有这个键）
+ *   videoEffect (string)       - 视频壁纸的效果 none 不动 | depth 3D 视差 | pan 整体平移
+ *   videoCrop (string)         - 视频的裁剪区域 {"x","y","w","h"}（相对原画面的比例），空 = 不裁
  *   hideDebugPanel (boolean)   - 隐藏调试面板, 默认 true
  *   theme (string)             - 界面主题 dark | light | system, 默认 dark（只管 App 界面，壁纸服务不看）
  *
@@ -41,11 +44,42 @@ class ConfigManager(private val prefs: SharedPreferences) {
         const val KEY_BLUR = "blurRadius"
         const val KEY_CURRENT_IMAGE = "currentImage"
         const val KEY_DEPTH_FILE = "depthFile"
+        const val KEY_TYPE = "wallpaperType"
+        const val KEY_EFFECT = "videoEffect"
+        const val KEY_CROP = "videoCrop"
         const val KEY_HIDE_DEBUG = "hideDebugPanel"
         const val KEY_THEME = "theme"
         private const val KEY_BLUR_VERSION = "blurRadiusVersion"
 
         private val THEMES = setOf("dark", "light", "system")
+
+        /** 决定桌面上显示什么的键（变了壁纸服务要重新加载） */
+        val WALLPAPER_KEYS: Set<String> = setOf(KEY_CURRENT_IMAGE, KEY_DEPTH_FILE, KEY_TYPE, KEY_EFFECT, KEY_CROP)
+
+        private val EFFECTS = setOf("none", "depth", "pan")
+
+        /** 视频效果只认 none / depth / pan，其他值（含 null）当 none */
+        fun sanitizeEffect(value: String?): String = if (value in EFFECTS) value!! else "none"
+
+        /** 裁剪区域的边长小于这个就当坏数据（和桌面 shared/crop.js 一致） */
+        private const val MIN_CROP = 0.01
+
+        /** 裁剪区域收回 0 ~ 1 以内；读不出来或太小返回空字符串（= 不裁） */
+        fun sanitizeCrop(json: String?): String {
+            val o = try {
+                JSONObject(json ?: return "")
+            } catch (_: Exception) {
+                return ""
+            }
+            val v = listOf("x", "y", "w", "h").map { o.optDouble(it, Double.NaN) }
+            if (v.any { it.isNaN() || it.isInfinite() }) return ""
+            val x = v[0].coerceIn(0.0, 1.0)
+            val y = v[1].coerceIn(0.0, 1.0)
+            val w = minOf(v[2] + minOf(v[0], 0.0), 1 - x)
+            val h = minOf(v[3] + minOf(v[1], 0.0), 1 - y)
+            if (w < MIN_CROP || h < MIN_CROP) return ""
+            return JSONObject().put("x", x).put("y", y).put("w", w).put("h", h).toString()
+        }
 
         /** 界面主题只认 dark / light / system，其他值（含 null）当 dark */
         fun sanitizeTheme(value: String?): String = if (value in THEMES) value!! else "dark"
@@ -113,6 +147,7 @@ class ConfigManager(private val prefs: SharedPreferences) {
         // 必须写明 this@ConfigManager：apply 里直接写 getString 会调到 JSONObject.getString（抛异常）
         put(KEY_CURRENT_IMAGE, this@ConfigManager.getString(KEY_CURRENT_IMAGE))
         put(KEY_DEPTH_FILE, this@ConfigManager.getString(KEY_DEPTH_FILE))
+        put("wallpaper", wallpaperJson())
         put(KEY_HIDE_DEBUG, prefs.getBoolean(KEY_HIDE_DEBUG, true))
         put(KEY_THEME, theme())
     }
@@ -144,12 +179,36 @@ class ConfigManager(private val prefs: SharedPreferences) {
         editor.apply()
     }
 
-    /** 应用壁纸：一次写入图片和深度图，壁纸服务只会收到一组改动 */
-    fun setWallpaper(image: String, depthFile: String) {
+    /** 应用图片壁纸：一次写入图片和深度图，壁纸服务只会收到一组改动 */
+    fun setWallpaper(image: String, depthFile: String) = putWallpaper("image", image, depthFile, "", "")
+
+    /** 应用视频壁纸。depthFile 可以为空（不动、整体平移用不到） */
+    fun setVideoWallpaper(video: String, depthFile: String, effect: String, cropJson: String) =
+        putWallpaper("video", video, depthFile, sanitizeEffect(effect), sanitizeCrop(cropJson))
+
+    private fun putWallpaper(type: String, file: String, depthFile: String, effect: String, crop: String) {
         prefs.edit()
-            .putString(KEY_CURRENT_IMAGE, image)
+            .putString(KEY_TYPE, type)
+            .putString(KEY_CURRENT_IMAGE, file)
             .putString(KEY_DEPTH_FILE, depthFile)
+            .putString(KEY_EFFECT, effect)
+            .putString(KEY_CROP, crop)
             .apply()
+    }
+
+    /**
+     * 桌面壁纸正在用的：{type: image|video, file, depth, effect: none|depth|pan, crop: {x,y,w,h}|null}。
+     * 图片的 effect 总是 depth、不带 crop（图片在导入时就裁好了）。
+     */
+    fun wallpaperJson(): JSONObject {
+        val video = getString(KEY_TYPE) == "video"
+        val crop = if (video) sanitizeCrop(getString(KEY_CROP)) else ""
+        return JSONObject()
+            .put("type", if (video) "video" else "image")
+            .put("file", getString(KEY_CURRENT_IMAGE))
+            .put("depth", getString(KEY_DEPTH_FILE))
+            .put("effect", if (video) sanitizeEffect(getString(KEY_EFFECT)) else "depth")
+            .put("crop", if (crop.isEmpty()) JSONObject.NULL else JSONObject(crop))
     }
 
     fun registerListener(listener: SharedPreferences.OnSharedPreferenceChangeListener) {

@@ -171,11 +171,22 @@ button { color: inherit; }
 .ends { display: flex; justify-content: space-between; color: var(--text-2); font-size: 11px; line-height: 1.4; }
 
 .btn.block { width: 100%; }
-.btn-row {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 10px;
-    margin: 18px 0 10px;
+.btn-stack { margin-top: 18px; }
+.btn-stack .btn + .btn { margin-top: 10px; }
+
+/* 占满整行的分段按钮（视频的效果） */
+.seg.wide { display: flex; margin: 10px 0 8px; }
+.seg.wide button { flex: 1; }
+
+/* 视差页预览下面的说明：选中的视频用不到这页的部分设置 */
+.page-note {
+    margin-top: 14px;
+    padding: 8px 12px;
+    border-left: var(--bar) solid var(--accent);
+    background: var(--surface);
+    color: var(--text-2);
+    font-size: 12px;
+    line-height: 1.6;
 }
 
 /* ---------- 设置页：一张卡片里放多行，行之间细线分隔 ---------- */
@@ -298,6 +309,7 @@ button { color: inherit; }
 }
 .preview.hint-gone .hint,
 .preview.no-depth .hint,
+.preview.still .hint,
 .preview.empty .hint { opacity: 0; }
 .preview .veil,
 .preview .empty-state {

@@ -8,12 +8,19 @@
  * 深度等于对焦深度的地方完全不动，离得越远挪得越多，形成伪 3D 视差。
  * 片元着色器用光线步进找出每个像素实际显示的图片位置，近处的内容挪过来会盖住远处的。
  *
+ * 背景可以是图片或视频，由 source 对象描述：
+ *   { type: 'image' | 'video',
+ *     url,                       图片或视频的地址
+ *     depthUrl: string | null,   深度图地址
+ *     motion: 'depth' | 'none' | 'pan',   3D 视差 / 不动 / 整体平移（只对视频有用，图片总是 depth）
+ *     crop: { x, y, w, h } | null }       视频的裁剪区域（相对原画面的比例）；深度图对应裁剪后的画面
+ *
  * 输入：
  *   - setSensorTarget()  ← 原生 SensorManager 推送的归一化倾斜 [-1, 1]
  *   - setDesktopOffset() ← 桌面左右滑动偏移 (onOffsetsChanged)
  * 生命周期：pause / resume / destroy，WebGL context lost / restored 时重新加载纹理。
  *
- * 依赖：PIXI、WallpaperConfig、ImageLoader、Shared.parallax、着色器源码 (shared/shaders.js)
+ * 依赖：PIXI、WallpaperConfig、ImageLoader、VideoSource、Shared.parallax、着色器源码 (shared/shaders.js)
  */
 
 'use strict';
@@ -31,6 +38,8 @@ window.CoreEngine = (() => {
                 uFocus: 0.50,
                 uCoverScale: new Float32Array([1.0, 1.0]),
                 uCoverOffset: new Float32Array([0.0, 0.0]),
+                uImageScale: new Float32Array([1.0, 1.0]),
+                uImageOffset: new Float32Array([0.0, 0.0]),
             });
         }
     }
@@ -44,8 +53,17 @@ window.CoreEngine = (() => {
     let filter = null;
     let bgTexture = null;
     let depthTexture = null;
+    /** 画面的像素尺寸（视频是裁剪后的） */
     let bgWidth = 0;
     let bgHeight = 0;
+    /** 背景是视频时的 VideoSource 对象，图片时为 null */
+    let bgVideo = null;
+    /** 当前效果：'depth' 按深度图视差（图片总是这个）| 'none' 不动 | 'pan' 整体平移 */
+    let motion = 'depth';
+    /** 视频的裁剪区域，没有时为 null */
+    let crop = null;
+    /** 整体平移时画面按这个强度放大过（强度变了要重算） */
+    let panStrength = 0;
     let view = 'image';          // 'image' 显示原图，'depth' 显示深度图
 
     let targetX = 0, targetY = 0;
@@ -53,8 +71,12 @@ window.CoreEngine = (() => {
     let desktopOffsetX = 0;
 
     let glLost = false;
-    let bgBaseUrl = null;        // 原始背景图 URL（不带时间戳）
-    let depthBaseUrl = null;     // 原始深度图 URL（不带时间戳）
+    let source = null;           // 最近一次要显示的（地址不带时间戳）
+    let loadedVideoUrl = null;   // bgVideo 的地址（不带时间戳）
+    /** 每次加载加一，加载完发现序号变了就作废（期间又换了别的，或者引擎销毁了） */
+    let loadSeq = 0;
+    /** 视频没加载成功或播放中途出错（比如解码器被别的应用抢走）：下次 resume() 时重新加载一次 */
+    let needsReload = false;
 
     // ==================== 空闲停帧 ====================
     // 倾斜不变、画面已经停稳时停掉 ticker，最后一帧一直留在屏幕上；有新输入或参数变化再唤醒。
@@ -102,7 +124,12 @@ window.CoreEngine = (() => {
             screenSprite.height = h;
         }
         if (filter) {
-            const cover = Shared.parallax.coverTransform(w, h, bgWidth || w, bgHeight || h);
+            let cover = Shared.parallax.coverTransform(w, h, bgWidth || w, bgHeight || h);
+            // 整体平移：画面放大一点，移到最边上也不露出边缘被拉伸的像素
+            if (motion === 'pan') {
+                panStrength = currentStrength();
+                cover = Shared.parallax.panCover(cover, panStrength);
+            }
             // 必须整体赋值数组，才能触发 Pixi UniformGroup 的脏标记
             filter.uniforms.uCoverScale = [cover.scaleX, cover.scaleY];
             filter.uniforms.uCoverOffset = [cover.offsetX, cover.offsetY];
@@ -127,36 +154,102 @@ window.CoreEngine = (() => {
         return texture;
     }
 
+    /** 1×1 全白深度图：视频"不动""整体平移"用，整张画面都在深度 1（配合 Shared.parallax.motionParams） */
+    function createFlatDepth() {
+        const canvas = document.createElement('canvas');
+        canvas.width = 1;
+        canvas.height = 1;
+        const ctx = canvas.getContext('2d');
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, 1, 1);
+        return canvas;
+    }
+
+    /** 按当前视图（原图 / 深度图）设置取色的纹理。裁剪只对视频画面有效，深度图本来就是裁剪后的 */
+    function applyView() {
+        if (!filter) return;
+        const showDepth = view === 'depth';
+        const c = !showDepth && crop ? crop : { x: 0, y: 0, w: 1, h: 1 };
+        filter.uniforms.uImage = showDepth ? depthTexture : bgTexture;
+        filter.uniforms.uImageScale = [c.w, c.h];
+        filter.uniforms.uImageOffset = [c.x, c.y];
+    }
+
     /** 给 URL 加时间戳，防止 WebView 拿到旧文件（data: URL 不需要） */
     function bust(url) {
         if (!url || url.indexOf('data:') === 0) return url;
         return url + (url.indexOf('?') >= 0 ? '&' : '?') + 't=' + Date.now();
     }
 
+    /** 深度图加载不出来时返回 null */
+    async function loadDepth(url) {
+        if (!url) return null;
+        try {
+            return await ImageLoader.loadImage(url);
+        } catch (err) {
+            console.warn('[CoreEngine] 深度图加载失败');
+            return null;
+        }
+    }
+
     /**
      * 加载（或更换）壁纸与深度图。首次调用建好精灵和滤镜，之后只替换纹理并释放旧纹理。
-     * @param {string} bgUrl - 加载失败会抛错
-     * @param {string|null} depthUrl - 为 null 或加载失败时用占位深度图
+     * 还是同一个视频、只换了效果或深度图时，视频接着播，不重新加载。
+     * 加载期间又换了别的（或引擎销毁了）就悄悄作废。
+     * @param {object} next - source 对象，背景加载失败会抛错
+     * @param {{cacheBust?: boolean, forceNew?: boolean}} [options]
+     *   cacheBust 图片地址加时间戳；forceNew 同一个视频也重新打开
      */
-    async function load(bgUrl, depthUrl) {
-        const bgImg = await ImageLoader.loadImage(bgUrl);
-        let depthImg = null;
-        if (depthUrl) {
-            try {
-                depthImg = await ImageLoader.loadImage(depthUrl);
-            } catch (err) {
-                console.warn('[CoreEngine] 深度图加载失败，改用占位深度图');
-            }
+    async function load(next, { cacheBust = false, forceNew = false } = {}) {
+        const seq = ++loadSeq;
+        const isStale = () => !app || seq !== loadSeq;
+        const isVideo = next.type === 'video';
+        const imageUrl = (url) => (cacheBust ? bust(url) : url);
+        source = next;
+
+        const keepVideo = isVideo && !!bgVideo && !needsReload && !forceNew && loadedVideoUrl === next.url;
+        let nextVideo = null;
+        let bgImg = null;
+        try {
+            if (keepVideo) nextVideo = bgVideo;
+            else if (isVideo) nextVideo = await VideoSource.create(next.url);
+            else bgImg = await ImageLoader.loadImage(imageUrl(next.url));
+        } catch (err) {
+            if (isStale()) return;
+            needsReload = isVideo;
+            throw err;
         }
-        if (!app) return;   // 加载期间被销毁了
-        bgWidth = bgImg.naturalWidth || bgImg.width;
-        bgHeight = bgImg.naturalHeight || bgImg.height;
-        if (!depthImg) depthImg = ImageLoader.createFallbackDepthImage(bgWidth, bgHeight);
+        // 视频只有"3D 视差"用得到深度图；没有深度图（比如没生成过）时按"不动"播放
+        const depthImg = isStale() || (isVideo && next.motion !== 'depth') ? null : await loadDepth(imageUrl(next.depthUrl));
+        if (isStale()) {
+            if (nextVideo && !keepVideo) nextVideo.destroy();
+            return;
+        }
 
         const oldBg = bgTexture;
+        const oldVideo = bgVideo;
         const oldDepth = depthTexture;
-        bgTexture = makeTexture(bgImg);
-        depthTexture = makeTexture(depthImg);
+
+        if (isVideo) {
+            motion = next.motion === 'pan' || (next.motion === 'depth' && depthImg) ? next.motion : 'none';
+            crop = next.crop || null;
+            bgVideo = nextVideo;
+            loadedVideoUrl = next.url;
+            bgTexture = nextVideo.texture;
+            bgWidth = Math.round(nextVideo.width * (crop ? crop.w : 1));
+            bgHeight = Math.round(nextVideo.height * (crop ? crop.h : 1));
+        } else {
+            motion = 'depth';
+            crop = null;
+            bgVideo = null;
+            loadedVideoUrl = null;
+            bgTexture = makeTexture(bgImg);
+            bgWidth = bgImg.naturalWidth || bgImg.width;
+            bgHeight = bgImg.naturalHeight || bgImg.height;
+        }
+        needsReload = false;
+        const depthSrc = depthImg || (isVideo ? createFlatDepth() : ImageLoader.createFallbackDepthImage(bgWidth, bgHeight));
+        depthTexture = makeTexture(depthSrc);
         // 光线步进在分支和循环里读深度图，读的时候算不出该用哪级 mipmap，所以深度图不要 mipmap
         depthTexture.baseTexture.mipmap = PIXI.MIPMAP_MODES.OFF;
 
@@ -166,24 +259,53 @@ window.CoreEngine = (() => {
             screenSprite.filters = [filter];
             app.stage.addChild(screenSprite);
         }
-        filter.uniforms.uImage = view === 'depth' ? depthTexture : bgTexture;
+        applyView();
         filter.uniforms.uDepth = depthTexture;
         // 深度图的像素尺寸（光线步进按它决定走几步）
-        filter.uniforms.uDepthSize = [depthImg.naturalWidth || depthImg.width, depthImg.naturalHeight || depthImg.height];
+        filter.uniforms.uDepthSize = [depthSrc.naturalWidth || depthSrc.width, depthSrc.naturalHeight || depthSrc.height];
         fitRenderer();
+        applyParallax();
 
-        // 新纹理已经挂上滤镜，旧纹理可以连同 GPU 资源一起释放
-        if (oldBg) oldBg.destroy(true);
+        // 新纹理已经挂上滤镜，旧纹理可以连同 GPU 资源一起释放（视频要整个销毁）
+        if (oldVideo) {
+            if (oldVideo !== bgVideo) oldVideo.destroy();
+        } else if (oldBg) {
+            oldBg.destroy(true);
+        }
         if (oldDepth) oldDepth.destroy(true);
 
         // 立刻出一帧：之后可能马上被暂停或停帧，保证画面不留空白
         app.renderer.render(app.stage);
+        if (bgVideo) {
+            bgVideo.onFrame(onVideoFrame);
+            bgVideo.onError(() => { needsReload = true; });
+            if (!paused) bgVideo.play();
+        }
         wake();
-        console.log('[CoreEngine] 已加载壁纸 ' + bgWidth + '×' + bgHeight
+        console.log('[CoreEngine] 已加载' + (isVideo ? '视频' : '') + '壁纸 ' + bgWidth + '×' + bgHeight + '（' + motion + '）'
             + '，画面 ' + app.screen.width + '×' + app.screen.height);
     }
 
     // ==================== 动画循环 ====================
+
+    function currentStrength() {
+        return Shared.parallax.strengthFromMultiplier(WallpaperConfig.parallaxMultiplier);
+    }
+
+    /** 把当前倾斜、强度、对焦深度写进滤镜 */
+    function applyParallax() {
+        if (!filter) return;
+        const strength = currentStrength();
+        if (motion === 'pan' && strength !== panStrength) updateCover();
+        const p = Shared.parallax.motionParams(motion, strength, Number(WallpaperConfig.focusDepth));
+        // 不取反：方向和旧版 DisplacementFilter 一致（采样偏移 = +tilt × (depth − 0.5) × 系数）
+        let x = currentX + desktopOffsetX * WallpaperConfig.desktopOffsetWeight;
+        // 整体平移只为 ±1 的位移留了余量，叠加桌面滑页后不能超过，否则会露出边缘
+        if (motion === 'pan') x = Math.min(1, Math.max(-1, x));
+        filter.uniforms.uMouse = [x, currentY];
+        filter.uniforms.uStrength = p.strength;
+        filter.uniforms.uFocus = p.focus;
+    }
 
     /**
      * 每帧更新（Pixi ticker 驱动）。
@@ -193,15 +315,16 @@ window.CoreEngine = (() => {
         const k = 1 - Math.pow(1 - WallpaperConfig.smoothness, delta);
         currentX += (targetX - currentX) * k;
         currentY += (targetY - currentY) * k;
-
-        if (filter) {
-            // 不取反：方向和旧版 DisplacementFilter 一致（采样偏移 = +tilt × (depth − 0.5) × 系数）
-            filter.uniforms.uMouse = [currentX + desktopOffsetX * WallpaperConfig.desktopOffsetWeight, currentY];
-            filter.uniforms.uStrength = Shared.parallax.strengthFromMultiplier(WallpaperConfig.parallaxMultiplier);
-            filter.uniforms.uFocus = Number(WallpaperConfig.focusDepth);
-        }
+        applyParallax();
         frameCount++;
         sleepIfIdle();
+    }
+
+    /** 视频出了新画面。ticker 在跑时下一帧自然会画；停着时只画这一帧，所以手机不动时按视频自己的帧率画 */
+    function onVideoFrame() {
+        if (!app || paused || glLost || app.ticker.started) return;
+        app.renderer.render(app.stage);
+        frameCount++;
     }
 
     // ==================== 显卡信息（诊断报告用） ====================
@@ -234,20 +357,17 @@ window.CoreEngine = (() => {
     return {
         /**
          * 初始化渲染引擎。已有实例时先销毁。
-         * @param {string} bgUrl - 背景图 URL
-         * @param {string|null} depthUrl - 深度图 URL，null 时用占位深度图
+         * @param {object} next - 要显示的图片或视频，字段见文件头的 source
          * @param {'wallpaper'|'preview'} engineMode
          * @param {HTMLElement} [previewContainer] - 预览模式的画布容器，默认 #preview-container
          * @returns {Promise<void>}
          */
-        init(bgUrl, depthUrl, engineMode, previewContainer) {
+        init(next, engineMode, previewContainer) {
             if (app) this.destroy();
             mode = engineMode === 'preview' ? 'preview' : 'wallpaper';
             container = mode === 'preview'
                 ? (previewContainer || document.getElementById('preview-container'))
                 : null;
-            bgBaseUrl = bgUrl;
-            depthBaseUrl = depthUrl;
 
             const { w, h } = viewSize();
             const options = {
@@ -278,7 +398,9 @@ window.CoreEngine = (() => {
             canvas.onwebglcontextrestored = () => {
                 if (!app) return;
                 console.log('[WebGL] Context restored, 正在恢复纹理...');
-                load(bust(bgBaseUrl), bust(depthBaseUrl)).then(() => {
+                load(source, { cacheBust: true, forceNew: true }).catch((err) => {
+                    console.error('[WebGL] 恢复时加载失败', err);
+                }).then(() => {
                     glLost = false;
                     wake();
                     console.log('[WebGL] 完全恢复');
@@ -295,7 +417,7 @@ window.CoreEngine = (() => {
             }
 
             app.ticker.add(updateLoop);
-            return load(bgUrl, depthUrl).then(() => {
+            return load(next).then(() => {
                 console.log('[CoreEngine] 初始化完成 (' + mode + ' 模式)');
             });
         },
@@ -330,7 +452,7 @@ window.CoreEngine = (() => {
         /** 显示原图或深度图（深度图视图同样有视差） */
         setView(next) {
             view = next === 'depth' ? 'depth' : 'image';
-            if (filter) filter.uniforms.uImage = view === 'depth' ? depthTexture : bgTexture;
+            applyView();
             wake();
         },
 
@@ -357,33 +479,37 @@ window.CoreEngine = (() => {
             wake();
         },
 
-        /** 暂停渲染（壁纸不可见） */
+        /** 暂停渲染和视频（壁纸不可见） */
         pause() {
             paused = true;
             if (app) app.ticker.stop();
+            if (bgVideo) bgVideo.pause();
         },
 
-        /** 恢复渲染 */
+        /** 恢复渲染，视频接着播；上次没加载成功或中途出错的视频重新加载一次 */
         resume() {
             paused = false;
+            if (bgVideo) bgVideo.play();
+            if (app && needsReload && source) {
+                load(source, { forceNew: true }).catch((err) => console.warn('[CoreEngine] 重新加载视频失败: ' + err.message));
+            }
             wake();
         },
 
         /** 累计渲染帧数（调试和验证停帧用） */
         getFrameCount() { return frameCount; },
 
-        /** 当前壁纸原图尺寸 */
+        /** 当前画面的像素尺寸（视频是裁剪后的） */
         getImageSize() { return { width: bgWidth, height: bgHeight }; },
 
         /**
-         * 更换壁纸图片（热替换纹理，不重建 Pixi 实例）
+         * 更换壁纸（热替换纹理，不重建 Pixi 实例）
+         * @param {object} next - 字段见文件头的 source
          * @returns {Promise<void>}
          */
-        reloadImages(newBgUrl, newDepthUrl) {
-            bgBaseUrl = newBgUrl;
-            depthBaseUrl = newDepthUrl;
+        reload(next) {
             if (!app) return Promise.resolve();
-            return load(bust(newBgUrl), bust(newDepthUrl));
+            return load(next, { cacheBust: true });
         },
 
         /**
@@ -391,6 +517,11 @@ window.CoreEngine = (() => {
          * MainActivity.onStop 时调用，防止和壁纸服务的 WebView 同时占两份显存。
          */
         destroy() {
+            loadSeq++;   // 还在加载的作废
+            if (bgVideo) bgVideo.destroy();
+            bgVideo = null;
+            loadedVideoUrl = null;
+            needsReload = false;
             if (app) {
                 const canvas = app.view;
                 if (canvas) {

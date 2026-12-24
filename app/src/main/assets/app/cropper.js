@@ -1,7 +1,8 @@
 /**
  * cropper.js — 全屏裁剪界面（交互沿用旧版：单指拖动移动，双指捏合缩放，比例锁定为屏幕尺寸）
  *
- * Cropper.open(pickedName, aspect) → Promise<string|null>：确认返回 JPEG dataUrl，取消返回 null。
+ * Cropper.open(pickedName, aspect) → Promise<string|null>：裁图片，确认返回 JPEG dataUrl，取消返回 null。
+ * Cropper.openFrame(dataUrl, aspect) → Promise<{x, y, w, h}|null>：给视频选区域，只返回位置（相对原画面的比例）。
  * 裁剪框坐标都按"图片在屏幕上的显示尺寸"计，确认时再换算回原图像素。
  */
 
@@ -39,14 +40,16 @@ window.Cropper = (() => {
     };
 
     let resolveOpen = null;
+    /** 点"确认"时算出结果：图片导出裁剪后的 JPEG，视频只要区域 */
+    let makeResult = null;
     let bound = false;
 
     function isOpen() {
         return resolveOpen !== null;
     }
 
-    /** 图片按 contain 摆进裁剪区，初始裁剪框取图片 80%、居中 */
-    function layout(imgEl, aspect) {
+    /** 图片按 contain 摆进裁剪区，初始裁剪框居中，大小是放得下的最大值乘 fill */
+    function layout(imgEl, aspect, fill) {
         const area = $('crop-area');
         const areaW = area.clientWidth;
         const areaH = area.clientHeight;
@@ -68,10 +71,10 @@ window.Cropper = (() => {
 
         if (s.imgDisplayW / s.imgDisplayH > aspect) {
             // 图片比屏幕宽 → 裁剪框按高度
-            s.cropH = s.imgDisplayH * 0.8;
+            s.cropH = s.imgDisplayH * fill;
             s.cropW = s.cropH * aspect;
         } else {
-            s.cropW = s.imgDisplayW * 0.8;
+            s.cropW = s.imgDisplayW * fill;
             s.cropH = s.cropW / aspect;
         }
         s.cropX = (s.imgDisplayW - s.cropW) / 2;
@@ -172,9 +175,8 @@ window.Cropper = (() => {
     }
 
     /** 把裁剪区域按原图像素画到 canvas（最长边超过上限时等比缩小），导出 JPEG */
-    function confirm() {
+    function exportJpeg() {
         const img = $('crop-image');
-        if (!img.complete || !s.imgDisplayW) return;
         const sx = s.imgNaturalW / s.imgDisplayW;
         const sy = s.imgNaturalH / s.imgDisplayH;
         const x = Math.max(0, Math.round(s.cropX * sx));
@@ -188,7 +190,22 @@ window.Cropper = (() => {
         const ctx = canvas.getContext('2d');
         ctx.imageSmoothingQuality = 'high';
         ctx.drawImage(img, x, y, w, h, 0, 0, ow, oh);
-        finish(canvas.toDataURL('image/jpeg', 0.92));
+        return canvas.toDataURL('image/jpeg', 0.92);
+    }
+
+    /** 裁剪框换算成相对原画面的比例 */
+    function cropRegion() {
+        return {
+            x: s.cropX / s.imgDisplayW,
+            y: s.cropY / s.imgDisplayH,
+            w: s.cropW / s.imgDisplayW,
+            h: s.cropH / s.imgDisplayH,
+        };
+    }
+
+    function confirm() {
+        if (!$('crop-image').complete || !s.imgDisplayW) return;
+        finish(makeResult());
     }
 
     function bindOnce() {
@@ -203,26 +220,41 @@ window.Cropper = (() => {
         $('crop-cancel').addEventListener('click', () => finish(null));
     }
 
+    function start(src, aspect, fill, result) {
+        bindOnce();
+        if (isOpen()) finish(null);
+        makeResult = result;
+        const img = $('crop-image');
+        $('crop-overlay').hidden = false;
+        return new Promise((resolve) => {
+            resolveOpen = resolve;
+            img.onload = () => layout(img, aspect, fill);
+            img.onerror = () => {
+                Shell.toast('图片打不开', 'error');
+                finish(null);
+            };
+            img.src = src;
+        });
+    }
+
     /**
      * @param {string} pickedName - 选图时复制出来的 pick_ 文件
      * @param {number} aspect - 屏幕宽高比
      * @returns {Promise<string|null>}
      */
     function open(pickedName, aspect) {
-        bindOnce();
-        if (isOpen()) finish(null);
-        const img = $('crop-image');
-        $('crop-overlay').hidden = false;
-        return new Promise((resolve) => {
-            resolveOpen = resolve;
-            img.onload = () => layout(img, aspect);
-            img.onerror = () => {
-                Shell.toast('图片打不开', 'error');
-                finish(null);
-            };
-            img.src = Bridge.localUrl('wallpapers', pickedName);
-        });
+        return start(Bridge.localUrl('wallpapers', pickedName), aspect, 0.8, exportJpeg);
     }
 
-    return { open, isOpen, outputSize };
+    /**
+     * 视频：框默认取最大，不想裁的人直接点"确认"就行。
+     * @param {string} dataUrl - 视频里的一帧
+     * @param {number} aspect
+     * @returns {Promise<{x: number, y: number, w: number, h: number}|null>}
+     */
+    function openFrame(dataUrl, aspect) {
+        return start(dataUrl, aspect, 1, cropRegion);
+    }
+
+    return { open, openFrame, isOpen, outputSize };
 })();

@@ -93,6 +93,12 @@ object FileUtils {
         return name
     }
 
+    /** Content URI 的大小（字节），对方应用没给时返回 -1 */
+    fun getFileSize(context: Context, uri: Uri): Long =
+        context.contentResolver.query(uri, arrayOf(OpenableColumns.SIZE), null, null, null)?.use { cursor ->
+            if (cursor.moveToFirst() && !cursor.isNull(0)) cursor.getLong(0).takeIf { it > 0 } else null
+        } ?: -1L
+
     /**
      * 将 Base64 Data URL 保存为文件。
      */

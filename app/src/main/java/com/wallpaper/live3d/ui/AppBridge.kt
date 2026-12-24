@@ -12,10 +12,12 @@ import com.wallpaper.live3d.MainActivity
 import com.wallpaper.live3d.config.ConfigManager
 import com.wallpaper.live3d.depth.DepthEstimator
 import com.wallpaper.live3d.util.FileUtils
+import com.wallpaper.live3d.util.VideoImport
 import com.wallpaper.live3d.util.WallpaperFiles
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.io.File
 
@@ -27,11 +29,13 @@ import java.io.File
  * 暴露为 "AppBridge" 给 assets/app/bridge.js 调用。
  *
  * 选择和应用分开：
- *   - 选图、裁剪、生成深度图都只产生新文件（文件名带时间戳），不写配置；
- *   - 只有 applyWallpaper 写 currentImage / depthFile，壁纸服务监听到后马上换。
+ *   - 选图、导入视频、裁剪、生成深度图都只产生新文件（文件名带时间戳），不写配置；
+ *   - 只有 applyWallpaper / applyVideoWallpaper 写配置，壁纸服务监听到后马上换。
  *
  * Kotlin → JS 回调（调用前都判断函数是否存在）：
- *   window.onImageSelected(pickedName)
+ *   window.onImageSelected(pickedName | null, error)
+ *   window.onVideoImport(percent)                     ← 正在复制视频
+ *   window.onVideoSelected(fileName | null, error | null)
  *   window.onDepthProgress(percent, text)
  *   window.onAIDepthReady(fileName | null, error | null)
  *   window.onSensorTilt(x, y) / window.onAppResume()   ← 由 MainActivity 推送
@@ -86,14 +90,52 @@ class AppBridge(
 
     // ==================== 选图与裁剪 ====================
 
-    /** 打开系统图片选择器，结果 → onImageSelected → window.onImageSelected(pickedName) */
+    /** 打开系统的选择框（图片或视频），结果 → onMediaSelected → window.onImageSelected / onVideoSelected */
     @JavascriptInterface
-    fun openImagePicker() {
-        activity.runOnUiThread { activity.openImagePicker() }
+    fun openMediaPicker() {
+        activity.runOnUiThread { activity.openMediaPicker() }
+    }
+
+    fun onMediaSelected(uri: Uri) {
+        val mime = activity.contentResolver.getType(uri)
+        val fileName = FileUtils.getFileName(activity, uri)
+        if (VideoImport.isVideo(mime, fileName)) importVideo(uri, VideoImport.extensionFor(mime, fileName))
+        else onImageSelected(uri)
+    }
+
+    /** 用户选了视频：在后台复制成 vid_<时间戳>.<扩展名>，能不能播由页面去试 */
+    private fun importVideo(uri: Uri, ext: String) {
+        val target = File(wallpapersDir, WallpaperFiles.newName("vid", ext))
+        callJs("window.onVideoImport && window.onVideoImport(0)")
+        scope.launch {
+            val error = withContext(Dispatchers.IO) {
+                try {
+                    wallpapersDir.mkdirs()
+                    val size = FileUtils.getFileSize(activity, uri)
+                    VideoImport.checkSize(size, wallpapersDir.usableSpace)?.let { throw VideoImport.ImportException(it) }
+                    val input = activity.contentResolver.openInputStream(uri) ?: throw IllegalStateException("openInputStream = null")
+                    input.use { from ->
+                        target.outputStream().use { to ->
+                            VideoImport.copy(from, to, size, { wallpapersDir.usableSpace }) { percent ->
+                                callJs("window.onVideoImport && window.onVideoImport($percent)")
+                            }
+                        }
+                    }
+                    DiagLog.d("[AppBridge]", "视频已导入: ${target.name} (${target.length()} 字节)")
+                    null
+                } catch (e: Exception) {
+                    DiagLog.e("[AppBridge]", "导入视频失败", e)
+                    target.delete()
+                    if (e is VideoImport.ImportException) e.message else "视频导入失败，换一个试试"
+                }
+            }
+            val name = if (error == null) JSONObject.quote(target.name) else "null"
+            callJs("window.onVideoSelected && window.onVideoSelected($name, ${error?.let { JSONObject.quote(it) } ?: "null"})")
+        }
     }
 
     /** 用户选了图片：复制成 pick_<时间戳>.<扩展名>，交给 JS 裁剪 */
-    fun onImageSelected(uri: Uri) {
+    private fun onImageSelected(uri: Uri) {
         val ext = FileUtils.getFileName(activity, uri)
             .substringAfterLast('.', "jpg").lowercase()
             .takeIf { it.isNotEmpty() && it.length <= 5 && it.all(Char::isLetterOrDigit) } ?: "jpg"
@@ -135,11 +177,37 @@ class AppBridge(
         }
     }
 
-    /** 取消裁剪（或裁剪完）时删掉选图时复制的 pick 文件 */
+    /** 用完或取消时删掉中间文件：选图时复制的 pick_、放不了或取消裁剪的 vid_、生成深度图用的 frame_ */
     @JavascriptInterface
     fun discardPickedImage(pickedName: String) {
         val name = safeName(pickedName) ?: return
-        if (name.startsWith("pick_")) File(wallpapersDir, name).delete()
+        if (name == configManager.getString(ConfigManager.KEY_CURRENT_IMAGE)) return
+        if (DISCARDABLE.any { name.startsWith(it) }) File(wallpapersDir, name).delete()
+    }
+
+    /**
+     * 保存从视频里取的一帧（已经按裁剪区域裁好的 JPEG Data URL），给生成深度图用。
+     * @return 文件名 frame_<时间戳>.jpg，失败返回空字符串
+     */
+    @JavascriptInterface
+    fun saveVideoFrame(dataUrl: String): String = try {
+        val name = WallpaperFiles.newName("frame", "jpg")
+        wallpapersDir.mkdirs()
+        File(wallpapersDir, name).writeBytes(Base64.decode(dataUrl.substringAfter("base64,"), Base64.DEFAULT))
+        name
+    } catch (e: Throwable) {
+        DiagLog.e("[AppBridge]", "saveVideoFrame error", e)
+        ""
+    }
+
+    /** 导入新的图片或视频后调用：只留桌面正在用的和界面里选中的，其余删掉 */
+    @JavascriptInterface
+    fun cleanUnused(selectedFile: String, selectedDepth: String) {
+        WallpaperFiles.cleanUnreferenced(
+            wallpapersDir, depthDir,
+            setOf(configManager.getString(ConfigManager.KEY_CURRENT_IMAGE), selectedFile),
+            setOf(configManager.getString(ConfigManager.KEY_DEPTH_FILE), selectedDepth),
+        )
     }
 
     // ==================== 深度图 ====================
@@ -192,6 +260,22 @@ class AppBridge(
     fun applyWallpaper(imageName: String, depthFile: String): Boolean {
         val image = safeName(imageName) ?: return false
         configManager.setWallpaper(image, safeName(depthFile) ?: "")
+        return openPickerIfInactive()
+    }
+
+    /**
+     * 应用视频壁纸，返回值同 [applyWallpaper]。
+     * @param effect none | depth | pan
+     * @param cropJson 裁剪区域 {"x","y","w","h"}，空字符串表示不裁
+     */
+    @JavascriptInterface
+    fun applyVideoWallpaper(videoName: String, depthFile: String, effect: String, cropJson: String): Boolean {
+        val video = safeName(videoName) ?: return false
+        configManager.setVideoWallpaper(video, safeName(depthFile) ?: "", effect, cropJson)
+        return openPickerIfInactive()
+    }
+
+    private fun openPickerIfInactive(): Boolean {
         if (activity.isOurWallpaperActive()) return true
         activity.runOnUiThread { activity.openLiveWallpaperPicker() }
         return false
@@ -299,5 +383,9 @@ class AppBridge(
         activity.runOnUiThread {
             activity.startActivity(DiagnosticsActivity.intent(activity, DiagnosticsActivity.MODE_GITHUB))
         }
+    }
+
+    private companion object {
+        val DISCARDABLE = listOf("pick_", "vid_", "frame_")
     }
 }
