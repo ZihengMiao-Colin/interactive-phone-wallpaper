@@ -12,6 +12,7 @@ import android.webkit.WebViewClient
 import androidx.annotation.RequiresApi
 import androidx.webkit.WebViewAssetLoader
 import com.wallpaper.live3d.diag.WebViewDiag
+import java.io.File
 
 /**
  * ============================================================================
@@ -55,6 +56,36 @@ object WebViewSetup {
             .build()
     }
 
+    /** 导入的视频都是 vid_ 开头（见 AppBridge.onMediaSelected） */
+    private const val VIDEO_PATH_PREFIX = "/local/wallpapers/vid_"
+
+    /**
+     * 两个 WebView（主界面、桌面壁纸）的请求拦截都走这里：
+     * 视频要支持分段读取（见 [RangedFile]），其余交给 WebViewAssetLoader。
+     */
+    fun intercept(context: Context, assetLoader: WebViewAssetLoader, request: WebResourceRequest): WebResourceResponse? {
+        val url = request.url
+        val path = url.path.orEmpty()
+        if (url.host == ASSET_DOMAIN && path.startsWith(VIDEO_PATH_PREFIX)) {
+            val name = path.substringAfterLast('/')
+            val file = File(File(context.filesDir, "wallpapers"), name)
+            if (path == "/local/wallpapers/$name" && file.isFile) {
+                val range = request.requestHeaders?.entries?.firstOrNull { it.key.equals("Range", ignoreCase = true) }?.value
+                val r = RangedFile.open(file, range)
+                return WebResourceResponse(videoMime(name), null, r.status, r.reason, r.headers, r.stream)
+            }
+        }
+        return assetLoader.shouldInterceptRequest(url)
+    }
+
+    /** 播放器按文件内容识别格式，这里只要给个 video/ 开头的类型 */
+    private fun videoMime(name: String): String = when (name.substringAfterLast('.')) {
+        "webm" -> "video/webm"
+        "mkv" -> "video/x-matroska"
+        "3gp" -> "video/3gpp"
+        else -> "video/mp4"
+    }
+
     fun apply(context: Context, webView: WebView) {
         val assetLoader = createAssetLoader(context)
 
@@ -63,6 +94,8 @@ object WebViewSetup {
             @SuppressLint("SetJavaScriptEnabled")
             settings.javaScriptEnabled = true
             settings.domStorageEnabled = true
+            // 视频壁纸的预览要能自动播放（默认要用户先点一下）
+            settings.mediaPlaybackRequiresUserGesture = false
             // 关闭 file:// 访问 (安全加固)
             settings.allowFileAccess = false
             settings.allowContentAccess = false
@@ -78,7 +111,7 @@ object WebViewSetup {
                     view: WebView,
                     request: WebResourceRequest
                 ): WebResourceResponse? {
-                    return assetLoader.shouldInterceptRequest(request.url)
+                    return intercept(context, assetLoader, request)
                 }
 
                 @RequiresApi(Build.VERSION_CODES.O)

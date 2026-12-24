@@ -35,6 +35,19 @@
         }
     }
 
+    /** 视频壁纸有的效果用不到这页的设置，说清楚，免得以为坏了 */
+    const VIDEO_NOTES = {
+        none: '选中的视频设为"不动"，画面和陀螺仪的设置不起作用',
+        pan: '选中的视频设为"整体平移"，对焦深度不起作用',
+    };
+
+    function renderVideoNote() {
+        const { type, effect } = App.state.selected;
+        const text = (type === 'video' && VIDEO_NOTES[effect]) || '';
+        $('px-video-note').hidden = !text;
+        $('px-video-note').textContent = text;
+    }
+
     function reset() {
         Object.assign(App.state.config, RECOMMENDED);
         CoreEngine.setParams(RECOMMENDED);
@@ -59,6 +72,8 @@
                 });
             }
             App.on('config', fill);
+            App.on('selected', renderVideoNote);
+            renderVideoNote();
             $('px-reset').addEventListener('click', reset);
         },
     });

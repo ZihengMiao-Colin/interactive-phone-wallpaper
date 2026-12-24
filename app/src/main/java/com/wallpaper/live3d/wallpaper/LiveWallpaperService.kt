@@ -9,6 +9,7 @@ import android.content.SharedPreferences
 import android.graphics.PixelFormat
 import android.hardware.display.DisplayManager
 import android.hardware.display.VirtualDisplay
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
@@ -25,6 +26,7 @@ import androidx.annotation.RequiresApi
 import com.wallpaper.live3d.config.ConfigManager
 import com.wallpaper.live3d.ui.WebViewSetup
 import com.wallpaper.live3d.util.SensorHelper
+import org.json.JSONObject
 
 /**
  * ============================================================================
@@ -71,18 +73,17 @@ class LiveWallpaperService : WallpaperService() {
 
         // ---- 配置实时同步：App 里调参数、应用壁纸后马上推给壁纸页 ----
 
-        /** 上次推给 JS 的图片和深度图（变可见时和配置对比，不同就重新推） */
-        private var pushedImage: String? = null
-        private var pushedDepth: String? = null
+        /** 上次推给 JS 的壁纸（ConfigManager.wallpaperJson 的文字；变可见时和配置对比，不同就重新推） */
+        private var pushedWallpaper: String? = null
 
-        /** 图片和深度图一起变时只重载一次 */
+        /** 文件、深度图、效果一起变时只重载一次 */
         private val initRunnable = Runnable { pushWallpaperInit() }
 
         /** SharedPreferences 只弱引用监听器，必须存成字段 */
         private val prefListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
             when (key) {
                 in ConfigManager.RENDER_KEYS -> pushParams()
-                ConfigManager.KEY_CURRENT_IMAGE, ConfigManager.KEY_DEPTH_FILE -> {
+                in ConfigManager.WALLPAPER_KEYS -> {
                     mainHandler.removeCallbacks(initRunnable)
                     mainHandler.post(initRunnable)
                 }
@@ -164,9 +165,7 @@ class LiveWallpaperService : WallpaperService() {
                     presentation?.handleResume()
                     // 不可见期间配置可能变了：回到桌面时保证是最新的
                     pushParams()
-                    val image = configManager.getString(ConfigManager.KEY_CURRENT_IMAGE)
-                    val depth = configManager.getString(ConfigManager.KEY_DEPTH_FILE)
-                    if (image != pushedImage || depth != pushedDepth) pushWallpaperInit()
+                    if (configManager.wallpaperJson().toString() != pushedWallpaper) pushWallpaperInit()
                     pushToJs("if(window.CoreEngine) CoreEngine.resume();")
                     startSensor()
                 } else {
@@ -287,45 +286,34 @@ class LiveWallpaperService : WallpaperService() {
          * 显式推送，确保使用最新的壁纸文件路径。
          */
         private fun pushWallpaperInit() {
-            val currentImage = configManager.getString(
-                ConfigManager.KEY_CURRENT_IMAGE, ""
-            )
-            val depthFile = configManager.getString(
-                ConfigManager.KEY_DEPTH_FILE, ""
-            )
-            pushedImage = currentImage
-            pushedDepth = depthFile
-            if (currentImage.isEmpty()) {
-                DiagLog.w("[Wallpaper]", "尚未选择壁纸图片，跳过 init")
+            val wallpaper = configManager.wallpaperJson()
+            pushedWallpaper = wallpaper.toString()
+            val file = wallpaper.getString("file")
+            if (file.isEmpty()) {
+                DiagLog.w("[Wallpaper]", "尚未选择壁纸，跳过 init")
                 return
             }
+            val depthFile = wallpaper.getString("depth")
 
+            // CoreEngine 的 source（字段说明见 shared/core_engine.js）；JSON 本身就是合法的 JS，不用再转义
             val assetBase = "https://${ASSET_DOMAIN}${ASSET_PATH_PREFIX}"
-            val bgUrl = escapeJs("$assetBase/wallpapers/$currentImage")
-            val depthUrl = if (depthFile.isNotEmpty()) {
-                escapeJs("$assetBase/depth_cache/$depthFile")
-            } else {
-                "null"
-            }
+            val source = JSONObject()
+                .put("type", wallpaper.getString("type"))
+                .put("url", assetBase + "wallpapers/" + Uri.encode(file))
+                .put("depthUrl", if (depthFile.isEmpty()) JSONObject.NULL else assetBase + "depth_cache/" + Uri.encode(depthFile))
+                .put("motion", wallpaper.getString("effect"))
+                .put("crop", wallpaper.get("crop"))
 
-            // 调用 JS 的 startWallpaper(bgUrl, depthUrl)
-            // 该函数会处理 CoreEngine.init + 监听器绑定
-            val initScript = "window.startWallpaper('$bgUrl', '$depthUrl');"
-
-            DiagLog.d("[Wallpaper]", "推送 startWallpaper: bg=$bgUrl depth=$depthUrl")
-            pushToJs(initScript)
+            // startWallpaper 会处理 CoreEngine.init + 监听器绑定
+            DiagLog.d("[Wallpaper]", "推送 startWallpaper: $source")
+            pushToJs("window.startWallpaper($source);")
+            // 初始化时引擎默认是可见的；看不见时加载完要马上停住，不然视频会一直在后台解码
+            if (!isVisible) pushToJs("if(window.CoreEngine) CoreEngine.pause();")
         }
 
         /** 把强度、跟手程度、对焦深度推给 JS（CoreEngine.setParams 会唤醒渲染） */
         private fun pushParams() {
             pushToJs("if(window.CoreEngine) CoreEngine.setParams(${configManager.paramsJson()});")
-        }
-
-        private fun escapeJs(s: String): String {
-            return s.replace("\\", "\\\\")
-                .replace("'", "\\'")
-                .replace("\n", "\\n")
-                .replace("\r", "\\r")
         }
 
         // ==================== WallpaperPresentation ====================
@@ -347,11 +335,17 @@ class LiveWallpaperService : WallpaperService() {
             override fun onCreate(savedInstanceState: Bundle?) {
                 super.onCreate(savedInstanceState)
 
-                val wv = WebView(context)
+                val wv = object : WebView(context) {
+                    // 老 WebView（看过 Chromium 74 的源码）只要有视频在播就让屏幕常亮，静音也一样。
+                    // 壁纸不能这样：手机停在桌面会一直不熄屏
+                    override fun setKeepScreenOn(keepScreenOn: Boolean) = Unit
+                }
 
                 // ---- WebView 基础配置 ----
                 wv.settings.javaScriptEnabled = true
                 wv.settings.domStorageEnabled = true
+                // 视频壁纸要能自动播放（默认要用户先点一下）
+                wv.settings.mediaPlaybackRequiresUserGesture = false
                 wv.settings.allowFileAccess = false
                 wv.settings.allowContentAccess = false
                 wv.settings.cacheMode = android.webkit.WebSettings.LOAD_NO_CACHE
@@ -376,7 +370,7 @@ class LiveWallpaperService : WallpaperService() {
                         view: WebView,
                         request: android.webkit.WebResourceRequest
                     ): android.webkit.WebResourceResponse? {
-                        return assetLoader.shouldInterceptRequest(request.url)
+                        return WebViewSetup.intercept(this@LiveWallpaperService, assetLoader, request)
                     }
 
                     override fun onPageFinished(view: WebView, url: String) {

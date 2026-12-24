@@ -13,21 +13,12 @@
  *
  * 启动流程:
  *   - 页面加载时: 从 AndroidBridge 读取配置参数 (视差强度等)
- *   - onPageFinished 后: Kotlin 推送 startWallpaper(bgUrl, depthUrl) 触发渲染
+ *   - onPageFinished 后: Kotlin 推送 startWallpaper(source) 触发渲染
  *   - 避免 JS 自动 init 与 Kotlin 推送 init 冲突导致双次初始化
  */
 
 (function() {
     'use strict';
-
-    var ASSET_BASE = 'https://appassets.androidplatform.net/local/';
-    var WALLPAPER_DIR = ASSET_BASE + 'wallpapers/';
-    var DEPTH_CACHE_DIR = ASSET_BASE + 'depth_cache/';
-
-    // 当前壁纸文件名
-    var currentWallpaperFile = '';
-    var currentDepthFile = null;
-    var isInitialized = false;
 
     console.log('[Wallpaper] 壁纸服务 WebView 启动');
 
@@ -54,84 +45,49 @@
             var config = JSON.parse(configJson);
             // 强度、跟手程度、对焦深度；之后的改动由 Kotlin 推 CoreEngine.setParams
             CoreEngine.setParams(config);
-            if (config.currentImage) currentWallpaperFile = config.currentImage;
-            if (config.depthFile) currentDepthFile = config.depthFile;
         } catch (e) {
             console.warn('[Wallpaper] 配置解析失败, 使用默认值');
         }
 
-        console.log('[Wallpaper] 配置已加载: ' + currentWallpaperFile
-            + ' (深度图: ' + (currentDepthFile || '无') + ')');
+        console.log('[Wallpaper] 配置已加载');
     }
 
     // ==================== 壁纸初始化 (由 Kotlin onPageFinished 调用) ====================
 
     /**
-     * 启动壁纸渲染。由 Kotlin 在 onPageFinished 时通过 evaluateJavascript 调用。
+     * 启动壁纸渲染，或者换成新的壁纸。由 Kotlin 在 onPageFinished 时、配置变化时通过 evaluateJavascript 调用。
      *
-     * @param {string} bgUrl    - 完整的背景图 URL (Kotlin 侧拼接)
-     * @param {string} depthUrl - 完整的深度图 URL，可以为 "null" 字符串
+     * @param {object} source - 图片或视频，字段见 shared/core_engine.js 文件头（地址由 Kotlin 侧拼好）
      */
-    window.startWallpaper = function(bgUrl, depthUrl) {
-        if (isInitialized) {
+    window.startWallpaper = function(source) {
+        if (CoreEngine.getApp()) {
             console.log('[Wallpaper] 已初始化，热替换壁纸');
-            CoreEngine.reloadImages(bgUrl, depthUrl === 'null' ? null : depthUrl);
+            CoreEngine.reload(source).catch(function(err) {
+                console.error('[Wallpaper] 换壁纸失败:', err);
+            });
             return;
         }
 
-        console.log('[Wallpaper] 启动渲染: ' + bgUrl);
-
-        var depth = (depthUrl && depthUrl !== 'null') ? depthUrl : null;
-
-        CoreEngine.init(bgUrl, depth, 'wallpaper').then(function() {
-            isInitialized = true;
-            console.log('[Wallpaper] 渲染引擎就绪');
-
-            // 设置监听器 (仅首次 init 需要)
-            window.addEventListener('resize', function() {
-                CoreEngine.resize();
-            });
-
+        console.log('[Wallpaper] 启动渲染: ' + source.url);
+        CoreEngine.init(source, 'wallpaper').catch(function(err) {
+            console.error('[Wallpaper] 初始化失败:', err);
+            // 视频由引擎在下次变可见时重试；图片马上再试一次
+            if (source.type === 'video') throw err;
+            return CoreEngine.reload(source);
+        }).then(function() {
+            console.log('[Wallpaper] 启动完成，等待传感器数据...');
             // 通知原生层渲染就绪
             if (window.AndroidBridge && typeof AndroidBridge.notifyReady === 'function') {
                 AndroidBridge.notifyReady();
             }
-
-            console.log('[Wallpaper] 启动完成，等待传感器数据...');
         }).catch(function(err) {
-            console.error('[Wallpaper] 初始化失败:', err);
-
-            // 深度图缺失时用占位图重试
-            if (depth === null) {
-                console.warn('[Wallpaper] 重试: 使用灰色占位深度图');
-                CoreEngine.init(bgUrl, null, 'wallpaper').then(function() {
-                    isInitialized = true;
-                    window.addEventListener('resize', function() {
-                        CoreEngine.resize();
-                    });
-                    if (window.AndroidBridge && typeof AndroidBridge.notifyReady === 'function') {
-                        AndroidBridge.notifyReady();
-                    }
-                }).catch(function(e2) {
-                    console.error('[Wallpaper] 二次初始化也失败:', e2);
-                });
-            }
+            console.error('[Wallpaper] 没能启动:', err);
         });
     };
 
-    // 壁纸热替换（用户换了壁纸后，Kotlin 通知 JS 重新加载）
-    window.reloadWallpaperImages = function(newWallpaperFile, newDepthFile) {
-        currentWallpaperFile = newWallpaperFile || currentWallpaperFile;
-        currentDepthFile = newDepthFile || null;
-
-        var bgUrl = WALLPAPER_DIR + currentWallpaperFile;
-        var depthUrl = currentDepthFile
-            ? (DEPTH_CACHE_DIR + currentDepthFile)
-            : null;
-
-        console.log('[Wallpaper] 热替换壁纸: ' + currentWallpaperFile);
-        CoreEngine.reloadImages(bgUrl, depthUrl);
-    };
+    window.addEventListener('resize', function() {
+        CoreEngine.resize();
+    });
 
     // ==================== 调试：每秒帧数 ====================
 

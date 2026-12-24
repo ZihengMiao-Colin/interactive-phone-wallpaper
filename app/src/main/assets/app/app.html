@@ -25,7 +25,7 @@
                 <div class="preview big" id="preview-big">
                     <div class="hint">倾斜手机，或按住拖动预览</div>
                     <div class="veil"><span>生成深度图后可以预览视差</span></div>
-                    <div class="empty-state"><svg class="i"><use href="#i-image-plus"/></svg><span>选一张图片开始</span></div>
+                    <div class="empty-state"><svg class="i"><use href="#i-image-plus"/></svg><span>选一张图片或一个视频开始</span></div>
                 </div>
                 <i class="brk"></i>
             </div>
@@ -39,20 +39,31 @@
             </div>
 
             <div class="panel card">
-                <div class="status none" id="wp-depth-status"></div>
-                <div class="progress" id="wp-progress" hidden><i></i></div>
-                <p class="progress-text" id="wp-progress-text" hidden></p>
-                <div class="divider"></div>
-                <div class="field">
+                <div class="field" id="wp-video-ctrl" hidden>
+                    <div class="field-head"><label>效果</label></div>
+                    <div class="seg wide" id="wp-effect">
+                        <button type="button" data-value="none">不动</button>
+                        <button type="button" data-value="depth">3D 视差</button>
+                        <button type="button" data-value="pan">整体平移</button>
+                    </div>
+                    <p class="note" id="wp-effect-note"></p>
+                </div>
+                <div class="divider" id="wp-video-divider" hidden></div>
+                <div id="wp-status-part">
+                    <div class="status none" id="wp-depth-status"></div>
+                    <div class="progress" id="wp-progress" hidden><i></i></div>
+                    <p class="progress-text" id="wp-progress-text" hidden></p>
+                </div>
+                <div class="divider" id="wp-blur-divider"></div>
+                <div class="field" id="wp-blur-part">
                     <div class="field-head"><label for="wp-blur">边缘平滑</label><span class="val" id="wp-blur-val">5px</span></div>
                     <input type="range" id="wp-blur" min="0" max="30" step="1" value="5">
-                    <p class="note">太小时毛发、胡须这类细的东西容易被切断，太大时主体周围一圈背景会跟着晃；重新生成深度图后生效</p>
+                    <p class="note">太小时毛发、胡须这类细的东西容易被切断，太大时主体周围一圈背景会跟着晃；点"重新生成并应用"后生效</p>
                 </div>
-                <div class="btn-row">
-                    <button type="button" class="btn" id="wp-pick"><svg class="i"><use href="#i-image-plus"/></svg>选择图片</button>
-                    <button type="button" class="btn" id="wp-generate"><svg class="i"><use href="#i-wand-sparkles"/></svg><span>生成深度图</span></button>
+                <div class="btn-stack">
+                    <button type="button" class="btn block" id="wp-pick"><svg class="i"><use href="#i-image-plus"/></svg>选图片或视频</button>
+                    <button type="button" class="btn contrast block" id="wp-apply"><svg class="i"><use href="#i-wand-sparkles"/></svg><span>生成并应用</span></button>
                 </div>
-                <button type="button" class="btn contrast block" id="wp-apply"><svg class="i"><use href="#i-check"/></svg><span>应用壁纸</span></button>
             </div>
         </section>
 
@@ -67,10 +78,11 @@
                 <div class="preview small" id="preview-small">
                     <div class="hint">倾斜手机，或按住拖动预览</div>
                     <div class="veil"><span>生成深度图后可以预览视差</span></div>
-                    <div class="empty-state"><svg class="i"><use href="#i-image-plus"/></svg><span>先在"壁纸"页选一张图片</span></div>
+                    <div class="empty-state"><svg class="i"><use href="#i-image-plus"/></svg><span>先在"壁纸"页选图片或视频</span></div>
                 </div>
                 <i class="brk"></i>
             </div>
+            <p class="page-note" id="px-video-note" hidden></p>
 
             <div class="group-head"><h2>画面</h2></div>
             <div class="panel card">
@@ -213,6 +225,7 @@
     <!-- 共享模块 -->
     <script src="../shared/config.js"></script>
     <script src="../shared/image_loader.js"></script>
+    <script src="../shared/video-source.js"></script>
     <script src="../shared/parallax-math.js"></script>
     <script src="../shared/shaders.js"></script>
     <script src="../shared/frame-pacing.js"></script>

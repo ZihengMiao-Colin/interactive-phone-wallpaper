@@ -15,7 +15,7 @@
         .replace(/color-mix\(/g, 'bogus-mix(')
         .replace(/([^{}]+)\{([^{}]*)\}/g, (m, sel, body) => {
             if (/:focus-visible|:has\(/.test(sel)) return '';
-            const keepGap = /\.btn-row|\.empty-state/.test(sel);   // 这两个是 grid，老版本支持 grid 的 gap
+            const keepGap = /\.empty-state/.test(sel);   // 这个是 grid，老版本支持 grid 的 gap
             body = body.replace(/(^|;)\s*(inset|aspect-ratio|(border|margin|padding)-(inline|block)[-a-z]*)\s*:[^;]*/g, '$1');
             if (!keepGap) body = body.replace(/(^|;)\s*(gap|row-gap|column-gap)\s*:[^;]*/g, '$1');
             return sel + '{' + body + '}';

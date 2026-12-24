@@ -5,8 +5,10 @@
  * DOMContentLoaded 时读配置、状态和平台信息，然后依次 init。
  *
  * 状态：
- *   applied  —— 桌面壁纸正在用的（配置里的 currentImage / depthFile，只有"应用壁纸"才改）
- *   selected —— 界面里选中的（选图、裁剪、生成深度图只改它）
+ *   applied  —— 桌面壁纸正在用的（只有壁纸页的主按钮才改：应用，或者生成完自动应用）
+ *   selected —— 界面里选中的（选图、导入视频、裁剪、换效果只改它）
+ *   两个都是 { type: 'image'|'video', image: 文件名, depth: 深度图文件名,
+ *             effect: 'depth'|'none'|'pan'（图片总是 depth）, crop: 视频的裁剪区域|null }
  * 事件：'selected' | 'applied' | 'status' | 'config' | 'resume'（回到前台）| 'stop'（进了后台）
  */
 
@@ -16,10 +18,12 @@ window.App = (() => {
     const listeners = {};
     const pages = [];
 
+    const emptySelection = () => ({ type: 'image', image: '', depth: '', effect: 'depth', crop: null });
+
     const state = {
         config: {},
-        applied: { image: '', depth: '' },
-        selected: { image: '', depth: '' },
+        applied: emptySelection(),
+        selected: emptySelection(),
         status: { wallpaperActive: false, batteryOptimizationIgnored: false },
         platform: {},
     };
@@ -38,11 +42,27 @@ window.App = (() => {
         }
     }
 
-    /** 选中的就是桌面壁纸正在用的（图片和深度图都一样） */
+    /** 这个选择用不用得到深度图：图片都要，视频只有"3D 视差"要 */
+    function needsDepth(selection) {
+        return selection.type !== 'video' || selection.effect === 'depth';
+    }
+
+    /** 选中的就是桌面壁纸正在用的（文件、效果、裁剪都一样；用得到深度图时深度图也一样） */
     function isSelectedApplied() {
-        return !!state.selected.image
-            && state.selected.image === state.applied.image
-            && state.selected.depth === state.applied.depth;
+        const { selected, applied } = state;
+        return !!selected.image
+            && selected.image === applied.image
+            && selected.effect === applied.effect
+            && JSON.stringify(selected.crop) === JSON.stringify(applied.crop)
+            && (!needsDepth(selected) || selected.depth === applied.depth);
+    }
+
+    /** App 在后台时看不见的页面放不了视频，要读视频画面的先等回到前台 */
+    let background = false;
+    let waiting = [];
+    const isBackground = () => background;
+    function whenForeground() {
+        return background ? new Promise((resolve) => waiting.push(resolve)) : Promise.resolve();
     }
 
     function registerPage(page) {
@@ -59,16 +79,24 @@ window.App = (() => {
 
     // MainActivity.onResume 调用：从系统壁纸页、图片选择器或后台回来
     window.onAppResume = () => {
+        background = false;
         refreshStatus();
         emit('resume');
+        const callbacks = waiting;
+        waiting = [];
+        for (const cb of callbacks) cb();
     };
 
     // MainActivity.onStop 调用（紧接着会销毁渲染引擎）：App 进了后台
-    window.onAppStop = () => emit('stop');
+    window.onAppStop = () => {
+        background = true;
+        emit('stop');
+    };
 
     document.addEventListener('DOMContentLoaded', () => {
         state.config = Bridge.getConfig();
-        state.applied = { image: state.config.currentImage || '', depth: state.config.depthFile || '' };
+        const w = state.config.wallpaper;
+        if (w) state.applied = { type: w.type, image: w.file, depth: w.depth, effect: w.effect, crop: w.crop };
         state.selected = { ...state.applied };
         state.status = Bridge.getStatus();
         state.platform = Bridge.getPlatformInfo();
@@ -85,5 +113,5 @@ window.App = (() => {
         }
     });
 
-    return { state, on, emit, isSelectedApplied, registerPage, refreshStatus, saver };
+    return { state, on, emit, emptySelection, needsDepth, isSelectedApplied, isBackground, whenForeground, registerPage, refreshStatus, saver };
 })();

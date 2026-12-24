@@ -6,6 +6,7 @@ import com.wallpaper.live3d.diag.DiagnosticsActivity
 import android.app.UiModeManager
 import android.app.WallpaperManager
 import android.content.ComponentName
+import android.content.Context
 import android.content.Intent
 import android.content.res.Configuration
 import android.content.res.Resources
@@ -40,7 +41,7 @@ import java.io.File
  * ============================================================================
  *
  * 托管一个 WebView 运行 app.html。
- * 提供: 图片选择、深度图生成、实时预览（陀螺仪驱动）、应用壁纸、系统适配引导。
+ * 提供: 图片 / 视频选择、深度图生成、实时预览（陀螺仪驱动）、应用壁纸、系统适配引导。
  *
  * 关键: onStop 中销毁 Pixi 释放 GPU 显存，
  *      防止与 WallpaperService WebView 双份显存占用被 MIUI 杀进程；回到前台时页面自己重建预览。
@@ -53,23 +54,26 @@ class MainActivity : AppCompatActivity() {
     private lateinit var appBridge: AppBridge
     private lateinit var sensorHelper: SensorHelper
 
-    // 图片选择器
-    private val imagePickerLauncher = registerForActivityResult(
-        ActivityResultContracts.GetContent()
+    // 图片 / 视频选择器：一个选择框里两种都能选
+    private val mediaPickerLauncher = registerForActivityResult(
+        object : ActivityResultContracts.GetContent() {
+            override fun createIntent(context: Context, input: String): Intent =
+                super.createIntent(context, input).putExtra(Intent.EXTRA_MIME_TYPES, arrayOf("image/*", "video/*"))
+        }
     ) { uri: Uri? ->
-        uri?.let { appBridge.onImageSelected(it) }
+        uri?.let { appBridge.onMediaSelected(it) }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
 
-        // 清掉没被配置引用的旧图片和旧深度图（启动时选中的就是正在用的那张）
+        // 清掉没被配置引用的旧图片、旧视频和旧深度图（启动时选中的就是正在用的那张）
         val config = ConfigManager(this)
         configManager = config
         WallpaperFiles.cleanUnreferenced(
             File(filesDir, "wallpapers"), File(filesDir, "depth_cache"),
-            config.getString(ConfigManager.KEY_CURRENT_IMAGE), config.getString(ConfigManager.KEY_DEPTH_FILE),
+            setOf(config.getString(ConfigManager.KEY_CURRENT_IMAGE)), setOf(config.getString(ConfigManager.KEY_DEPTH_FILE)),
         )
         // 上一版"设之前备份原壁纸"留下的照片副本，已经不用了
         File(filesDir, "original_wallpaper").deleteRecursively()
@@ -200,9 +204,9 @@ class MainActivity : AppCompatActivity() {
 
     // ==================== AppBridge 回调 ====================
 
-    /** 打开系统图片选择器 */
-    fun openImagePicker() {
-        imagePickerLauncher.launch("image/*")
+    /** 打开系统的选择框，选图片或视频 */
+    fun openMediaPicker() {
+        mediaPickerLauncher.launch("*/*")
     }
 
     /** 本应用是不是当前的动态壁纸 */

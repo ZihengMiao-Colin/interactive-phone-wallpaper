@@ -4,7 +4,8 @@
  * 输入：
  *   - 陀螺仪：MainActivity 推 window.onSensorTilt(x, y)，手指没按在预览上时生效
  *   - 手指：按住预览拖动时按相对位置驱动，松手回到陀螺仪
- *   - 没有深度图时不转发任何输入，画面不动，显示"生成深度图后可以预览视差"
+ *   - 图片或选了"3D 视差"的视频没有深度图时不转发任何输入，画面不动，显示"生成深度图后可以预览视差"
+ *   - 视频选了"不动"时也不转发，只播放
  */
 
 'use strict';
@@ -15,7 +16,7 @@ window.Preview = (() => {
 
     let container = null;
     const containers = new Set();
-    let shown = { image: '', depth: '' };
+    let shown = App.emptySelection();
     let touching = false;
     let tilt = [0, 0];
     let hintTimer = null;
@@ -27,15 +28,29 @@ window.Preview = (() => {
     App.on('stop', () => { suspended = true; });
     App.on('resume', () => { suspended = false; });
 
+    /** 在没有预览的页签（设置）上：停掉渲染和视频 */
+    let offscreen = false;
+    Shell.onTabChange((name) => {
+        offscreen = name === 'system';
+        if (offscreen) CoreEngine.pause();
+        else CoreEngine.resume();
+    });
+
     // 渲染引擎第一次建好时报上来的显卡信息，交给原生层存着（诊断报告用）
     window.onGpuInfo = (info) => Bridge.reportGpu(info);
 
-    function hasDepth() {
-        return !!shown.depth;
+    /** 需要深度图但还没有 */
+    function lacksDepth() {
+        return !!shown.image && App.needsDepth(shown) && !shown.depth;
+    }
+
+    /** 画面会不会跟着倾斜动 */
+    function moves() {
+        return !!shown.image && !lacksDepth() && shown.effect !== 'none';
     }
 
     function forward(x, y) {
-        if (hasDepth()) CoreEngine.setSensorTarget(x, y);
+        if (moves()) CoreEngine.setSensorTarget(x, y);
     }
 
     function hideHint() {
@@ -43,11 +58,12 @@ window.Preview = (() => {
         for (const el of containers) el.classList.add('hint-gone');
     }
 
-    /** 各容器上的遮罩状态：没有图片 / 没有深度图 */
+    /** 各容器上的遮罩状态：没有图片 / 没有深度图 / 不跟着倾斜动（不显示"倾斜手机"的提示） */
     function paintContainers() {
         for (const el of containers) {
             el.classList.toggle('empty', !shown.image);
-            el.classList.toggle('no-depth', !!shown.image && !hasDepth());
+            el.classList.toggle('no-depth', lacksDepth());
+            el.classList.toggle('still', !!shown.image && shown.effect === 'none');
         }
     }
 
@@ -87,23 +103,32 @@ window.Preview = (() => {
     }
 
     /**
-     * 显示一张图（引擎没有时初始化，有时热替换纹理）。
-     * @returns {Promise<{width: number, height: number}|null>} 原图尺寸；没有图片时 null
+     * 显示一张图或一个视频（引擎没有时初始化，有时热替换纹理）。
+     * @param {object} selection - App.state.selected 的形状
+     * @returns {Promise<{width: number, height: number}|null>} 画面尺寸；什么都没选时 null
      */
-    async function show(image, depth) {
-        shown = { image: image || '', depth: depth || '' };
+    async function show(selection) {
+        shown = selection;
         paintContainers();
         if (!shown.image) {
             CoreEngine.destroy();
             return null;
         }
         if (suspended) return null;
-        const bg = Bridge.localUrl('wallpapers', shown.image);
-        const dep = shown.depth ? Bridge.localUrl('depth_cache', shown.depth) : null;
-        if (CoreEngine.getApp()) await CoreEngine.reloadImages(bg, dep);
-        else await CoreEngine.init(bg, dep, 'preview', container);
+        const source = {
+            type: shown.type,
+            url: Bridge.localUrl('wallpapers', shown.image),
+            depthUrl: shown.depth ? Bridge.localUrl('depth_cache', shown.depth) : null,
+            motion: shown.effect,
+            crop: shown.crop,
+        };
+        const loading = CoreEngine.getApp()
+            ? CoreEngine.reload(source)
+            : CoreEngine.init(source, 'preview', container);
+        if (offscreen) CoreEngine.pause();
+        await loading;
 
-        if (hasDepth()) {
+        if (moves()) {
             forward(tilt[0], tilt[1]);
             clearTimeout(hintTimer);
             hintTimer = setTimeout(hideHint, HINT_MS);
@@ -113,14 +138,9 @@ window.Preview = (() => {
         return CoreEngine.getImageSize();
     }
 
-    /** 回到前台时用：onStop 已经销毁了引擎，按当前图片重建 */
-    function rebuild() {
-        return show(shown.image, shown.depth);
-    }
-
     function setView(view) {
         CoreEngine.setView(view);
     }
 
-    return { mount, show, rebuild, setView, hasDepth };
+    return { mount, show, setView };
 })();

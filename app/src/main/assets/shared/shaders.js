@@ -1,4 +1,6 @@
 // 节选自桌面项目 renderer/shaders.js（只取背景视差的三段，不含元素着色器），改动要两边同步
+// 和桌面的一处不同：裁剪。桌面在整张图的坐标里算（uCropMin / uCropMax），手机版视差全在裁剪后的坐标里算
+// （深度图也只有裁剪后的部分，精度更高），最后取色时才用 uImageScale / uImageOffset 换算回原视频
 /**
  * shaders.js — 背景 2.5D 深度视差着色器源码
  */
@@ -81,6 +83,7 @@ vec2 rayMarchUV(sampler2D depthMap, vec2 depthSize, vec2 baseUV, vec2 mouse, flo
 
 /**
  * 背景片元着色器：屏幕 UV 先按 Cover 映射到图片 UV，再用光线步进找出这里显示的图片位置。
+ * 视频有裁剪时，"图片 UV"指裁剪后的画面，取色时再换算回整个视频（图片壁纸导入时就裁好了，缩放 1、偏移 0）。
  */
 const PARALLAX_FRAGMENT_SHADER = `
 precision highp float;
@@ -95,10 +98,12 @@ uniform float uStrength;
 uniform float uFocus;
 uniform vec2 uCoverScale;
 uniform vec2 uCoverOffset;
+uniform vec2 uImageScale;
+uniform vec2 uImageOffset;
 ${PARALLAX_GLSL}
 void main(void) {
     vec2 baseUV = vTextureCoord * uCoverScale + uCoverOffset;
     vec2 shownUV = clamp(rayMarchUV(uDepth, uDepthSize, baseUV, uMouse, uFocus, uStrength), vec2(0.001), vec2(0.999));
-    gl_FragColor = texture2D(uImage, shownUV);
+    gl_FragColor = texture2D(uImage, shownUV * uImageScale + uImageOffset);
 }
 `;

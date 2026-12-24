@@ -151,7 +151,8 @@ object ReportCollector {
             "本应用是当前动态壁纸" to if (active) "是" else "否",
             "电池优化已关闭" to if (power.isIgnoringBatteryOptimizations(context.packageName)) "是" else "否",
             "桌面应用" to launcher(context),
-            "壁纸图片" to fileState(File(context.filesDir, "wallpapers"), image),
+            "壁纸类型" to config.wallpaperJson().let { if (it.getString("type") == "video") "视频（${it.getString("effect")}）" else "图片" },
+            "壁纸文件" to fileState(File(context.filesDir, "wallpapers"), image),
             "深度图" to fileState(File(context.filesDir, "depth_cache"), depth),
             "模型文件" to fileState(File(context.filesDir, "models"), "depth_anything_v2_small.onnx"),
         )

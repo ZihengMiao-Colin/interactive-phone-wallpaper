@@ -25,7 +25,7 @@ class WallpaperFilesTest {
         for (n in listOf("wp_1.jpg", "wp_2.jpg", "pick_3.png")) File(w, n).writeText("x")
         for (n in listOf("depth_1.png", "depth_2.png", "index.json")) File(d, n).writeText("x")
 
-        WallpaperFiles.cleanUnreferenced(w, d, "wp_1.jpg", "depth_1.png")
+        WallpaperFiles.cleanUnreferenced(w, d, setOf("wp_1.jpg"), setOf("depth_1.png"))
 
         assertEquals(listOf("wp_1.jpg"), names(w))
         assertEquals(listOf("depth_1.png", "index.json"), names(d))
@@ -38,10 +38,24 @@ class WallpaperFilesTest {
         File(w, "wp_1.jpg").writeText("x")
         File(d, "depth_1.png").writeText("x")
 
-        WallpaperFiles.cleanUnreferenced(w, d, "", "")
-        WallpaperFiles.cleanUnreferenced(File(tmp.root, "missing"), File(tmp.root, "missing2"), "", "")
+        WallpaperFiles.cleanUnreferenced(w, d, emptySet(), emptySet())
+        WallpaperFiles.cleanUnreferenced(File(tmp.root, "missing"), File(tmp.root, "missing2"), emptySet(), emptySet())
 
         assertEquals(emptyList<String>(), names(w))
         assertEquals(emptyList<String>(), names(d))
+    }
+
+    @Test
+    fun clean_keepsAppliedAndSelected() {
+        // 导入新视频后：桌面正在用的和刚选中的都要留，之前选过没用上的删掉
+        val w = tmp.newFolder("wallpapers")
+        val d = tmp.newFolder("depth_cache")
+        for (n in listOf("wp_1.jpg", "vid_2.mp4", "vid_3.mp4", "frame_4.jpg")) File(w, n).writeText("x")
+        for (n in listOf("depth_1.png", "depth_2.png")) File(d, n).writeText("x")
+
+        WallpaperFiles.cleanUnreferenced(w, d, setOf("wp_1.jpg", "vid_3.mp4"), setOf("depth_1.png", ""))
+
+        assertEquals(listOf("vid_3.mp4", "wp_1.jpg"), names(w))
+        assertEquals(listOf("depth_1.png"), names(d))
     }
 }
