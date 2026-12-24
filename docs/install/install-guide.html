@@ -1,0 +1,189 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=390">
+<title>Kirie 壁纸 手机版安装说明</title>
+<!--
+  手机版安装说明的源文件，改完后运行 python docs/install/export.py 重新导出 PDF 和长图。
+  页面宽 390px（手机屏幕宽度），PDF 是一整页，高度由导出脚本按内容量出来。
+  内容不写版本号和 SHA-256，发新版不用改；App 里的按钮文字、下载地址变了才要改。
+  配色和标题样式照电脑版的 docs/install/install-guide.html。
+-->
+<link rel="stylesheet" href="../../app/src/main/assets/ui/fonts/noto-serif-sc.css">
+<style>
+  @font-face {
+    font-family: 'Saira';
+    src: url(../../app/src/main/assets/ui/fonts/saira-wdth.woff2) format('woff2-variations');
+    font-weight: 100 900;
+    font-stretch: 50% 125%;
+  }
+  :root {
+    --ink: #141416;
+    --sub: #55585e;
+    --line: #d4d6da;
+    --panel: #f3f4f6;
+    --accent: #0d5a6e;   /* 图标里的深青，白底上对比度够 */
+    --cyan: #18d1ff;     /* 图标里的亮青，只用在色条上 */
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: #fff; color: var(--ink); }
+  body {
+    width: 390px;
+    font-family: 'Microsoft YaHei', 'Source Han Sans SC', sans-serif;
+    font-size: 15px;
+    line-height: 1.65;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+  .serif { font-family: 'Noto Serif SC Variable', 'SimSun', serif; }
+  .en { font-family: 'Saira', 'Segoe UI', sans-serif; font-stretch: 112%; letter-spacing: .04em; }
+  p { margin: 0; }
+  .sub { color: var(--sub); font-size: 13px; }
+  .keep { white-space: nowrap; }
+  .ui { font-weight: 700; color: var(--accent); }   /* 界面上的按钮、菜单名 */
+
+  /* ---------- 头部 ---------- */
+  header.cover {
+    display: flex; align-items: center; gap: 14px;
+    background: #0f0f10; color: #fff;
+    padding: 22px 20px 22px 16px;
+    border-left: 6px solid var(--cyan);
+  }
+  header.cover svg { width: 58px; height: 58px; flex: none; }
+  header.cover .kicker { font-size: 11px; color: var(--cyan); }
+  header.cover h1 { margin: 2px 0; font-size: 23px; font-weight: 800; line-height: 1.3; }
+  header.cover .meta { font-size: 13px; color: #b9bcc2; }
+
+  main { padding: 18px 20px 0; }
+
+  .before {
+    border: 1px solid var(--line);
+    border-top: 3px solid var(--accent);
+    padding: 10px 14px 12px;
+  }
+  .before b { display: block; }
+
+  /* ---------- 章节 ---------- */
+  h2 {
+    margin: 26px 0 12px; padding: 0 0 5px 10px;
+    font-size: 19px; font-weight: 800; line-height: 1.4;
+    border-left: 4px solid var(--accent);
+    border-bottom: 1px solid var(--line);
+  }
+  h2 .num { color: var(--accent); margin-right: 8px; }
+
+  /* 下载地址 */
+  .dl { border: 1px solid var(--line); margin: 10px 0; }
+  .dl > div { padding: 9px 12px 10px; }
+  .dl > div + div { border-top: 1px solid var(--line); }
+  .dl .sub { margin-left: 6px; }
+  .dl a {
+    display: block; margin-top: 2px;
+    font-family: 'Cascadia Mono', Consolas, monospace; font-size: 12.5px; line-height: 1.5;
+    color: var(--accent); overflow-wrap: anywhere;   /* 在 <wbr>（斜杠后面）换行，不拆单词 */
+  }
+
+  /* 步骤：编号方块 */
+  ol.steps { list-style: none; counter-reset: s; margin: 0; padding: 0; }
+  ol.steps > li { counter-increment: s; position: relative; padding-left: 34px; margin: 0 0 10px; }
+  ol.steps > li::before {
+    content: counter(s);
+    position: absolute; left: 0; top: 1px;
+    width: 23px; height: 23px; line-height: 23px;
+    text-align: center; font-size: 13px; font-weight: 700;
+    background: var(--accent); color: #fff;
+  }
+
+  .note { padding: 9px 12px; margin: 12px 0 0; font-size: 14px; background: var(--panel); border-left: 3px solid var(--accent); }
+
+  /* 遇到问题：一问一答 */
+  dl { margin: 0; }
+  dt { font-weight: 700; }
+  dd { margin: 0 0 12px; }
+
+  footer { margin: 22px 20px 0; padding: 10px 0 22px; border-top: 1px solid var(--line); font-size: 12px; color: var(--sub); }
+</style>
+</head>
+<body>
+
+<header class="cover">
+  <svg viewBox="0 0 256 256" aria-hidden="true">
+    <rect width="256" height="256" fill="#0f0f10"/>
+    <path fill="#0d5a6e" d="M67 50 L117 50 L117 234 L67 234 Z M147 50 L217 50 L117 150 L117 80 Z M67 142 L125 142 L217 234 L147 234 L67 154 Z"/>
+    <path fill="#18d1ff" d="M53 36 L103 36 L103 220 L53 220 Z M133 36 L203 36 L103 136 L103 66 Z M53 128 L111 128 L203 220 L133 220 L53 140 Z"/>
+    <path fill="#ffffff" d="M39 22 L89 22 L89 206 L39 206 Z M119 22 L189 22 L89 122 L89 52 Z M39 114 L97 114 L189 206 L119 206 L39 126 Z"/>
+  </svg>
+  <div>
+    <p class="kicker en">KIRIE WALLPAPER · ANDROID</p>
+    <h1 class="serif">Kirie 壁纸 安装说明</h1>
+    <p class="meta">安卓手机版 · 下载、安装、设成壁纸</p>
+  </div>
+</header>
+
+<main>
+
+<section class="before">
+  <b>开始前</b>
+  <p>要安卓 7.0 或更新的系统。安装包约 140 MB，装好后约占 300 MB。</p>
+  <p>iPhone 和鸿蒙 5 及以上的手机装不了。</p>
+</section>
+
+<h2 class="serif"><span class="num en">01</span>下载安装包</h2>
+<p>三个地址任选一个。网盘里请进 <span class="ui">手机端（安卓）</span> 文件夹，下载 <span class="keep">"Kirie-版本号.apk"</span>。</p>
+<div class="dl">
+  <div><b>123 云盘</b><span class="sub">不用登录就能下载</span>
+    <a href="https://4007773044.share.123pan.cn/123pan/Utm4wh-eMteA">https://4007773044.share.123pan.cn/123pan/<wbr>Utm4wh-eMteA</a></div>
+  <div><b>夸克网盘</b><span class="sub">要登录夸克账号</span>
+    <a href="https://pan.quark.cn/s/756b9310bd34">https://pan.quark.cn/s/756b9310bd34</a></div>
+  <div><b>GitHub 发布页</b><span class="sub">国内网络可能打不开或很慢</span>
+    <a href="https://github.com/ZihengMiao-Colin/interactive-phone-wallpaper/releases">https://github.com/ZihengMiao-Colin/<wbr>interactive-phone-wallpaper/releases</a></div>
+</div>
+<p class="sub">在微信、QQ 里打不开链接时，复制到手机浏览器里打开。别处转发的安装包可能被改过，请只从这三个地址下载。</p>
+
+<h2 class="serif"><span class="num en">02</span>安装</h2>
+<ol class="steps">
+  <li>下载完点开安装包。</li>
+  <li>系统提示不允许"安装未知应用"时，按提示打开开关，再返回继续安装。</li>
+  <li>小米手机开着"纯净模式"时会拦住安装：按提示选继续安装，或者暂时关掉纯净模式。其他品牌的安全提示，也是选继续安装。</li>
+</ol>
+<p class="note">Kirie 没有上架应用商店，所以系统会有这些提示，是正常的。</p>
+
+<h2 class="serif"><span class="num en">03</span>设成壁纸</h2>
+<ol class="steps">
+  <li>打开"Kirie 壁纸"，点 <span class="ui">选图片或视频</span>，裁剪好。</li>
+  <li>点 <span class="ui">生成并应用</span>，等几秒，第一次会慢一些。<span class="sub">（有的视频效果不用生成，按钮是"应用壁纸"。）</span></li>
+  <li>第一次会打开系统页面：选 <span class="ui">Kirie 壁纸</span>，再点 <span class="ui">设置壁纸</span>。以后换图不用再做这一步。</li>
+</ol>
+
+<h2 class="serif">遇到问题</h2>
+<dl>
+  <dt>小米手机的锁屏壁纸不生效</dt>
+  <dd>先在系统的"个性主题"里应用任意一个动态壁纸，再回到 Kirie 重新设置。</dd>
+  <dt>壁纸过一阵就没了</dt>
+  <dd>可能是被系统清理了。在 Kirie 的 <span class="ui">设置</span> 页找到"电池优化"，点 <span class="ui">去关闭</span>。</dd>
+  <dt>想换回原来的壁纸</dt>
+  <dd>在 <span class="ui">设置</span> 页找到"恢复原来的壁纸"，点 <span class="ui">恢复</span>，在系统页面里选回去。</dd>
+  <dt>怎么升级</dt>
+  <dd>下载新版本直接安装，不用先卸载，设置和图片都会保留。</dd>
+  <dt>还是不行</dt>
+  <dd>在 <span class="ui">设置</span> 页找到"生成诊断报告"，点 <span class="ui">生成</span>，用微信或 QQ 发给开发者，报告里没有你的照片。App 打不开时，长按桌面上的 Kirie 图标也能生成。</dd>
+</dl>
+
+</main>
+
+<footer>Kirie 不联网，图片和视频只在你的手机里处理。<br>系统界面的文字可能随手机和版本不同，以实际显示为准。</footer>
+
+<script>
+  // 字体加载完再量内容高度，把 PDF 的纸张设成刚好一整页；export.py 也从 data-height 读这个高度来截长图
+  document.fonts.ready.then(() => {
+    const height = Math.ceil(document.body.getBoundingClientRect().height);
+    const page = document.createElement('style');
+    page.textContent = `@page { size: 390px ${height}px; margin: 0; }`;
+    document.head.append(page);
+    document.documentElement.dataset.height = height;
+  });
+</script>
+
+</body>
+</html>

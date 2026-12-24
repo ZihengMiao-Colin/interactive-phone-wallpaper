@@ -32,6 +32,8 @@ The Windows version lives in [interactive-desktop-wallpaper](https://github.com/
 2. Open the downloaded file to install it. The first time you install an app that isn't from an app store, the system asks you to allow your browser / file manager to install unknown apps; turn that on, go back and continue.
 3. "Kirie 壁纸" now appears on your home screen; see "Usage" below.
 
+If GitHub is slow or blocked where you are (mainland China), the same package is on [123 Pan](https://4007773044.share.123pan.cn/123pan/Utm4wh-eMteA) (no login needed) and [Quark Drive](https://pan.quark.cn/s/756b9310bd34), in the "手机端（安卓）" folder. There is also a one-page guide sized for phone screens, in Chinese: [PDF](docs/install/Kirie-手机端安装指导.pdf), [image](docs/install/Kirie-手机端安装指导.png).
+
 - **Xiaomi / HyperOS**: with "Pure mode" on, packages not downloaded from the app store are blocked; choose to continue installing in the prompt, or turn Pure mode off for a moment. The security-scan prompt before installing can also be continued.
 - **Updating**: install the new version over the old one; your settings and images are kept.
 - The package is not in an app store and has not been checked by phone makers, so these prompts are expected.
@@ -134,6 +136,7 @@ adb logcat -s "[WallpaperJS]"
 | `app/src/main/assets/wallpaper/` | Page loaded inside the wallpaper service |
 | `app/src/test/` | JVM unit tests |
 | `dev/` | Sample image, depth map and video, and the static server for the browser preview |
+| `docs/install/` | One-page installation guide for users (Chinese): `install-guide.html` is the source, `export.py` exports the PDF and the image |
 | `docs/superpowers/` | Design documents and implementation plans |
 
 For architecture details, the mapping to the Windows version and known issues, see [PROJECT_NOTES.md](PROJECT_NOTES.md) (Chinese).

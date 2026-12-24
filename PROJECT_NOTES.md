@@ -85,6 +85,8 @@ app/src/main/
 app/src/main/res/                名字（strings.xml）、启动图标（drawable/ic_launcher_*，K 字取自桌面 assets/icon.svg）、
                                  启动底色（values/ 夜间、values-notnight-v31/ 日间）
 dev/                             浏览器开发预览用的示例图、深度图、示例视频、静态服务器 serve.py，模拟老 WebView 的 old-webview.js
+docs/install/                    给用户的一页安装说明：install-guide.html 是源文件，python docs/install/export.py 用 Edge 无头模式导出
+                                 PDF 和长图。故意不写版本号和 SHA-256，发版不用改；App 按钮文字、下载地址、网盘文件夹名变了才要改并重新导出
 docs/superpowers/                设计文档和实施计划
 ```
 
